@@ -20,3 +20,7 @@ android/.kotlin/
 # 作業用
 docs/superpowers/
 .superpowers/
+ios/Kaeruyo/Info.plist
+ios/Kaeruyo/Kaeruyo.entitlements
+ios/KaeruyoCore_mutated/
+ios/KaeruyoCore_muter_logs/

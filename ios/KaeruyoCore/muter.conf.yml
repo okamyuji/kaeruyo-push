@@ -1,0 +1,7 @@
+executable: /usr/bin/xcrun
+arguments:
+- swift
+- test
+exclude:
+- Package.swift
+- Tests

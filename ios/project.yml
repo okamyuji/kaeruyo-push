@@ -1,0 +1,37 @@
+name: Kaeruyo
+options:
+  bundleIdPrefix: work.okamyuji
+  deploymentTarget:
+    iOS: "18.0"
+packages:
+  KaeruyoCore:
+    path: KaeruyoCore
+configFiles:
+  Debug: Config.xcconfig
+  Release: Config.xcconfig
+targets:
+  Kaeruyo:
+    type: application
+    platform: iOS
+    sources: [Kaeruyo]
+    dependencies:
+      - package: KaeruyoCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: work.okamyuji.kaeruyo
+        DEVELOPMENT_TEAM: ${DEVELOPMENT_TEAM}
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 帰るよ
+    info:
+      path: Kaeruyo/Info.plist
+      properties:
+        KaeruyoAPIURL: $(API_URL)
+        KaeruyoAPIKey: $(API_KEY)
+    entitlements:
+      path: Kaeruyo/Kaeruyo.entitlements
+      properties:
+        aps-environment: development
