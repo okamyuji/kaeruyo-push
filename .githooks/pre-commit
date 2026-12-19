@@ -1,0 +1,3 @@
+#!/bin/sh
+# CIがないので、秘密情報の混入はコミット時に止める。
+exec gitleaks git --pre-commit --staged --redact --no-banner

@@ -1,0 +1,20 @@
+[project]
+name = "kaeruyo-backend"
+version = "0.1.0"
+requires-python = ">=3.15"
+dependencies = []
+
+[dependency-groups]
+dev = ["boto3", "pytest", "pytest-cov", "mutmut", "radon"]
+
+[tool.uv]
+package = false
+exclude-newer = "3 days"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.mutmut]
+source_paths = ["handler.py"]
+also_copy = ["tests"]

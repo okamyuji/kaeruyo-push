@@ -1,0 +1,26 @@
+# 秘密情報
+infra/secrets/
+infra/terraform.tfstate*
+infra/.terraform/
+infra/*.tfvars
+!infra/terraform.tfvars.example
+ios/Config.xcconfig
+android/local.properties
+android/app/google-services.json
+
+# 生成物
+infra/build/
+ios/*.xcodeproj
+android/.gradle/
+android/.kotlin/
+**/build/
+**/.build/
+backend/.venv/
+backend/mutants/
+**/__pycache__/
+.coverage
+.DS_Store
+
+# 作業用
+docs/superpowers/
+.superpowers/
