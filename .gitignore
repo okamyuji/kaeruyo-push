@@ -15,10 +15,6 @@ android/.gradle/
 android/.kotlin/
 **/build/
 **/.build/
-backend/.venv/
-backend/mutants/
-**/__pycache__/
-.coverage
 .DS_Store
 
 # 作業用

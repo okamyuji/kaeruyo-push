@@ -1,3 +1,3 @@
 #!/bin/sh
-# CIがないので、秘密情報の混入はコミット時に止める。
+# 秘密情報はpushより前、コミットの時点で止める。CIのsecurity-scanは履歴に入った後でしか気づけないため。
 exec gitleaks git --pre-commit --staged --redact --no-banner
