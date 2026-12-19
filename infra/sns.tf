@@ -64,3 +64,20 @@ resource "aws_iam_role_policy" "sns_delivery_log" {
     }]
   })
 }
+
+# SNS creates the delivery log groups on first delivery with no retention, so create them first with one.
+locals {
+  sns_log_prefix = "sns/${var.region}/${data.aws_caller_identity.current.account_id}/app"
+  sns_log_groups = {
+    ios             = "${local.sns_log_prefix}/APNS_SANDBOX/kaeruyo-ios"
+    ios-failure     = "${local.sns_log_prefix}/APNS_SANDBOX/kaeruyo-ios/Failure"
+    android         = "${local.sns_log_prefix}/GCM/kaeruyo-android"
+    android-failure = "${local.sns_log_prefix}/GCM/kaeruyo-android/Failure"
+  }
+}
+
+resource "aws_cloudwatch_log_group" "sns_delivery" {
+  for_each          = local.sns_log_groups
+  name              = each.value
+  retention_in_days = 14
+}

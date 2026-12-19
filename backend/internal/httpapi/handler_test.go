@@ -109,3 +109,17 @@ func TestAnswers500WhenUpstreamValueIsNotUTF8(t *testing.T) {
 		t.Fatalf("%d %s", res.StatusCode, res.Body)
 	}
 }
+
+func TestBodySizeLimitIs8KiB(t *testing.T) {
+	body := func(n int) string {
+		head := `{"platform":"ios","token":"0a","pad":"`
+		return head + strings.Repeat("x", n-len(head)-2) + `"}`
+	}
+	if res, _ := call(t, fakeGateway{}, "/devices", body(8192)); res.StatusCode != 200 {
+		t.Fatalf("8192 bytes: %d %s", res.StatusCode, res.Body)
+	}
+	res, _ := call(t, fakeGateway{}, "/devices", body(8193))
+	if res.StatusCode != 400 || res.Body != `{"error":"body must be at most 8192 bytes"}` {
+		t.Fatalf("8193 bytes: %d %s", res.StatusCode, res.Body)
+	}
+}

@@ -61,8 +61,14 @@ func (h *Handler) answer(body map[string]string, err error) events.APIGatewayPro
 	return response(200, body)
 }
 
+// maxBody 正しい要求は1KiBに収まる。大きな配列を展開すると128MBのLambdaのメモリを使い切るため、展開の前に断る
+const maxBody = 8192
+
 // fields 本文のJSONオブジェクトから文字列の項目を順に取り出す
 func fields(raw string, keys ...string) ([]string, error) {
+	if len(raw) > maxBody {
+		return nil, kaeruyo.Invalid("body must be at most %d bytes", maxBody)
+	}
 	var v any
 	if raw != "" {
 		if err := json.Unmarshal([]byte(raw), &v); err != nil {

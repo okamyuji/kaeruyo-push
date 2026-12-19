@@ -33,7 +33,7 @@ kaeruyo-pushは「帰るよ」ボタンだけを持つiOSとAndroidのアプリ�
 ## 必要なもの
 
 - AWSアカウントの認証情報（SNS、Lambda、API Gateway、IAM、CloudWatch Logsを作れる権限）
-- Terraform、Go、AWS CLI、jq
+- Terraform、Go、AWS CLI
 - Apple Developer Programのアカウント、Xcode、iPhone実機
 - Firebaseのプロジェクト、Android Studio、Android実機
 
@@ -95,6 +95,8 @@ sns/<リージョン>/<アカウントID>/app/APNS_SANDBOX/kaeruyo-ios/Failure  
 sns/<リージョン>/<アカウントID>/app/GCM/kaeruyo-android                成功
 sns/<リージョン>/<アカウントID>/app/GCM/kaeruyo-android/Failure        失敗（すべて）
 ```
+
+次の例は既定のリージョン（`ap-northeast-1`）の場合です。`infra/terraform.tfvars`で`region`を変えたときは読み替えてください。
 
 ```sh
 aws logs filter-log-events \

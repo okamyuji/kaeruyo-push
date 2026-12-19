@@ -67,6 +67,16 @@ func TestRegisterAcceptsTokenLengthBoundaries(t *testing.T) {
 	}
 }
 
+func TestRegisterAcceptsFCMTokenWithNonHexCharacters(t *testing.T) {
+	gw := &fakeGateway{}
+	if _, err := kaeruyo.NewService(gw, fixedClock(at0905UTC)).Register(t.Context(), "android", "fcm:Tok_en-1"); err != nil {
+		t.Fatal(err)
+	}
+	if gw.registered[0] != "android:fcm:Tok_en-1" {
+		t.Fatalf("registered %v", gw.registered)
+	}
+}
+
 func TestRegisterRejectsInvalidInput(t *testing.T) {
 	cases := []struct{ platform, token, want string }{
 		{"ios", strings.Repeat("xyz", 22), "ios token must be hex"},
