@@ -1,0 +1,4 @@
+apns_key_path            = "secrets/AuthKey_XXXXXXXXXX.p8"
+apns_key_id              = "XXXXXXXXXX"
+apple_team_id            = "XXXXXXXXXX"
+fcm_service_account_path = "secrets/fcm-service-account.json"
