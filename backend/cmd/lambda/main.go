@@ -38,7 +38,7 @@ func run(ctx context.Context, log *slog.Logger, start func(handlerFunc)) int {
 }
 
 func setup(ctx context.Context, log *slog.Logger) (*httpapi.Handler, error) {
-	env := map[string]string{"TABLE_NAME": "", "IOS_APP_ARN": "", "ANDROID_APP_ARN": ""}
+	env := map[string]string{"TABLE_NAME": "", "IOS_APP_ARN": "", "IOS_PROD_APP_ARN": "", "ANDROID_APP_ARN": ""}
 	for k := range env {
 		if env[k] = os.Getenv(k); env[k] == "" {
 			return nil, fmt.Errorf("environment variable %s is not set", k)
@@ -50,7 +50,7 @@ func setup(ctx context.Context, log *slog.Logger) (*httpapi.Handler, error) {
 	}
 	svc := kaeruyo.NewService(kaeruyo.Deps{
 		Store: ddbstore.New(dynamodb.NewFromConfig(cfg), env["TABLE_NAME"]),
-		Push:  snsgw.New(sns.NewFromConfig(cfg), env["IOS_APP_ARN"], env["ANDROID_APP_ARN"]),
+		Push:  snsgw.New(sns.NewFromConfig(cfg), env["IOS_APP_ARN"], env["IOS_PROD_APP_ARN"], env["ANDROID_APP_ARN"]),
 		Now:   time.Now,
 		NewID: rand.Text,
 		Log:   log,

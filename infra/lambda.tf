@@ -20,9 +20,10 @@ resource "aws_lambda_function" "api" {
   timeout          = 10
   environment {
     variables = {
-      TABLE_NAME      = aws_dynamodb_table.kaeruyo.name
-      IOS_APP_ARN     = aws_sns_platform_application.ios.arn
-      ANDROID_APP_ARN = aws_sns_platform_application.android.arn
+      TABLE_NAME       = aws_dynamodb_table.kaeruyo.name
+      IOS_APP_ARN      = aws_sns_platform_application.ios.arn
+      IOS_PROD_APP_ARN = aws_sns_platform_application.ios_production.arn
+      ANDROID_APP_ARN  = aws_sns_platform_application.android.arn
     }
   }
   depends_on = [aws_cloudwatch_log_group.lambda]
@@ -49,7 +50,7 @@ resource "aws_iam_role_policy" "lambda" {
         # SNS authorizes endpoint calls, Publish to an endpoint included, against the platform application ARN.
         Effect   = "Allow"
         Action   = ["sns:CreatePlatformEndpoint", "sns:GetEndpointAttributes", "sns:SetEndpointAttributes", "sns:Publish"]
-        Resource = [aws_sns_platform_application.ios.arn, aws_sns_platform_application.android.arn]
+        Resource = [aws_sns_platform_application.ios.arn, aws_sns_platform_application.ios_production.arn, aws_sns_platform_application.android.arn]
       },
       {
         # TransactWriteItems is authorized per item action, so it needs no permission of its own.

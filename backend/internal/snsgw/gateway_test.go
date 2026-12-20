@@ -15,7 +15,8 @@ import (
 )
 
 const (
-	iosApp     = "arn:aws:sns:ap-northeast-1:123:app/APNS/kaeruyo-ios"
+	iosApp     = "arn:aws:sns:ap-northeast-1:123:app/APNS_SANDBOX/kaeruyo-ios"
+	iosProdApp = "arn:aws:sns:ap-northeast-1:123:app/APNS/kaeruyo-ios-production"
 	androidApp = "arn:aws:sns:ap-northeast-1:123:app/GCM/kaeruyo-android"
 	endpoint   = "arn:aws:sns:ap-northeast-1:123:endpoint/APNS/kaeruyo-ios/e1"
 )
@@ -67,7 +68,7 @@ func (f *fakeSNS) Publish(_ context.Context, in *sns.PublishInput, _ ...func(*sn
 }
 
 func newGateway(f *fakeSNS) *snsgw.Gateway {
-	return snsgw.New(f, iosApp, androidApp)
+	return snsgw.New(f, iosApp, iosProdApp, androidApp)
 }
 
 func TestCreateEndpointUsesIOSApplication(t *testing.T) {
@@ -83,6 +84,16 @@ func TestCreateEndpointUsesIOSApplication(t *testing.T) {
 	}
 	if f.set != nil {
 		t.Fatal("enabled endpoint must not be re-enabled")
+	}
+}
+
+func TestCreateEndpointUsesIOSProductionApplication(t *testing.T) {
+	f := &fakeSNS{enabled: "true"}
+	if _, err := newGateway(f).CreateEndpoint(t.Context(), kaeruyo.IOSProduction, "0aff"); err != nil {
+		t.Fatal(err)
+	}
+	if *f.create.PlatformApplicationArn != iosProdApp {
+		t.Fatalf("got %s", *f.create.PlatformApplicationArn)
 	}
 }
 

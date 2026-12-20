@@ -26,10 +26,10 @@ type Gateway struct {
 	apps map[kaeruyo.Platform]string
 }
 
-func New(api API, iosAppARN, androidAppARN string) *Gateway {
+func New(api API, iosAppARN, iosProdAppARN, androidAppARN string) *Gateway {
 	return &Gateway{
 		api:  api,
-		apps: map[kaeruyo.Platform]string{kaeruyo.IOS: iosAppARN, kaeruyo.Android: androidAppARN},
+		apps: map[kaeruyo.Platform]string{kaeruyo.IOS: iosAppARN, kaeruyo.IOSProduction: iosProdAppARN, kaeruyo.Android: androidAppARN},
 	}
 }
 

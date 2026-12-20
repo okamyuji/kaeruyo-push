@@ -350,13 +350,13 @@ func (s *Service) broadcast(ctx context.Context, members []Device, except string
 }
 
 func validateDevice(p Platform, token, name string) error {
-	if p != IOS && p != Android {
-		return Invalid("platform must be ios or android")
+	if p != IOS && p != IOSProduction && p != Android {
+		return Invalid("platform must be ios, ios-production or android")
 	}
 	if len(token) < 1 || len(token) > maxToken {
 		return Invalid(fmt.Sprintf("token must be 1-%d characters", maxToken))
 	}
-	if p == IOS && !isHex(token) {
+	if p != Android && !isHex(token) {
 		return Invalid("ios token must be hex")
 	}
 	if n := utf8.RuneCountInString(name); n < 1 || n > maxName {

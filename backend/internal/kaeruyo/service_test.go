@@ -263,7 +263,8 @@ func TestRegisterCreatesDeviceInItsOwnGroupAndStoresOnlySecretHash(t *testing.T)
 
 func TestRegisterRejectsInvalidInput(t *testing.T) {
 	cases := []struct{ platform, token, name, want string }{
-		{"windows", "aa", "x", "platform must be ios or android"},
+		{"windows", "aa", "x", "platform must be ios, ios-production or android"},
+		{"ios-production", "zz", "x", "ios token must be hex"},
 		{"android", "", "x", "token must be 1-4096 characters"},
 		{"android", strings.Repeat("a", 4097), "x", "token must be 1-4096 characters"},
 		{"ios", "zz", "x", "ios token must be hex"},
@@ -297,6 +298,13 @@ func TestRegisterAcceptsJoinersAndVariationSelectors(t *testing.T) {
 		if _, err := f.svc.Register(t.Context(), nil, "android", "t-"+name, name); err != nil {
 			t.Fatalf("%q: %v", name, err)
 		}
+	}
+}
+
+func TestRegisterAcceptsIOSProduction(t *testing.T) {
+	f := newFixture()
+	if _, err := f.svc.Register(t.Context(), nil, "ios-production", "0aff", "とーちゃん"); err != nil {
+		t.Fatal(err)
 	}
 }
 

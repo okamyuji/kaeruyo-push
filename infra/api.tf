@@ -114,8 +114,8 @@ resource "aws_api_gateway_usage_plan" "app" {
     stage  = aws_api_gateway_stage.prod.stage_name
   }
   throttle_settings {
-    rate_limit  = 2
-    burst_limit = 10
+    rate_limit  = 5
+    burst_limit = 20
   }
   quota_settings {
     limit  = 1000

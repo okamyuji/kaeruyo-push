@@ -83,7 +83,7 @@ func setup(t *testing.T) env {
 		return *out.PlatformApplicationArn
 	}
 	androidApp := app("android", "GCM")
-	push := &recording{Gateway: snsgw.New(sc, app("ios", "APNS_SANDBOX"), androidApp)}
+	push := &recording{Gateway: snsgw.New(sc, app("ios", "APNS_SANDBOX"), app("ios-production", "APNS"), androidApp)}
 	svc := kaeruyo.NewService(kaeruyo.Deps{
 		Store: ddbstore.New(db, table), Push: push, Now: time.Now, NewID: rand.Text,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),

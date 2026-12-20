@@ -17,6 +17,19 @@ resource "aws_sns_platform_application" "ios" {
   success_feedback_sample_rate = "100"
 }
 
+# TestFlight builds get production APNs tokens; the .p8 key is valid for both environments.
+resource "aws_sns_platform_application" "ios_production" {
+  name                         = "kaeruyo-ios-production"
+  platform                     = "APNS"
+  platform_credential          = file(var.apns_key_path)
+  platform_principal           = var.apns_key_id
+  apple_platform_team_id       = var.apple_team_id
+  apple_platform_bundle_id     = var.ios_bundle_id
+  success_feedback_role_arn    = time_sleep.sns_delivery_log_role.triggers["role_arn"]
+  failure_feedback_role_arn    = time_sleep.sns_delivery_log_role.triggers["role_arn"]
+  success_feedback_sample_rate = "100"
+}
+
 # JSON credential selects FCM HTTP v1 token auth; the legacy API key path is gone.
 resource "aws_sns_platform_application" "android" {
   name                         = "kaeruyo-android"
@@ -62,10 +75,12 @@ resource "aws_iam_role_policy" "sns_delivery_log" {
 locals {
   sns_log_prefix = "sns/${var.region}/${data.aws_caller_identity.current.account_id}/app"
   sns_log_groups = {
-    ios             = "${local.sns_log_prefix}/APNS_SANDBOX/kaeruyo-ios"
-    ios-failure     = "${local.sns_log_prefix}/APNS_SANDBOX/kaeruyo-ios/Failure"
-    android         = "${local.sns_log_prefix}/GCM/kaeruyo-android"
-    android-failure = "${local.sns_log_prefix}/GCM/kaeruyo-android/Failure"
+    ios              = "${local.sns_log_prefix}/APNS_SANDBOX/kaeruyo-ios"
+    ios-failure      = "${local.sns_log_prefix}/APNS_SANDBOX/kaeruyo-ios/Failure"
+    ios-prod         = "${local.sns_log_prefix}/APNS/kaeruyo-ios-production"
+    ios-prod-failure = "${local.sns_log_prefix}/APNS/kaeruyo-ios-production/Failure"
+    android          = "${local.sns_log_prefix}/GCM/kaeruyo-android"
+    android-failure  = "${local.sns_log_prefix}/GCM/kaeruyo-android/Failure"
   }
 }
 

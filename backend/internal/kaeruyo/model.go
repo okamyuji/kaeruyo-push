@@ -11,8 +11,10 @@ import (
 type Platform string
 
 const (
-	IOS     Platform = "ios"
-	Android Platform = "android"
+	IOS Platform = "ios"
+	// IOSProduction TestFlightとストアのビルド。APNsの本番の経路で届ける
+	IOSProduction Platform = "ios-production"
+	Android       Platform = "android"
 )
 
 // Device 登録済みの端末

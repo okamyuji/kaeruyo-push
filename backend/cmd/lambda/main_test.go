@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-var required = []string{"TABLE_NAME", "IOS_APP_ARN", "ANDROID_APP_ARN"}
+var required = []string{"TABLE_NAME", "IOS_APP_ARN", "IOS_PROD_APP_ARN", "ANDROID_APP_ARN"}
 
 func setAll(t *testing.T) {
 	for _, k := range required {
