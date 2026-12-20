@@ -19,6 +19,7 @@ struct InviteSheet: View {
                         .scaledToFit()
                         .frame(maxWidth: 280)
                         .accessibilityLabel("招待のQRコード")
+                        .accessibilityIdentifier("invite-\(invite.code)")
                 }
                 Text("残り \(max(left, 0)) 秒 ・ 1人だけ使えます").monospacedDigit()
                 Button("閉じる") { dismiss() }

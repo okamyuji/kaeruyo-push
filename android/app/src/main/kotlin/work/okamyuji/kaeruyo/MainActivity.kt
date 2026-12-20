@@ -36,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import work.okamyuji.kaeruyo.core.KaeruyoApi
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -99,21 +101,37 @@ private fun KaeruyoScreen(onPermission: (Boolean) -> Unit) {
         Modifier.safeDrawingPadding().padding(24.dp).fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text("通知に出す名前") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = {
-                Kaeruyo.name = name
-                Kaeruyo.registerLater()
-            }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Button(onClick = Kaeruyo::send, enabled = ready, modifier = Modifier.fillMaxWidth().height(100.dp)) {
+        val focus = LocalFocusManager.current
+        val canRename = name.isNotBlank() && name.trim() != Kaeruyo.members.find { it.self }?.name
+        val rename = {
+            focus.clearFocus()
+            if (canRename) {
+                Kaeruyo.name = name.trim()
+                Kaeruyo.registerLater(done = "名前を変更しました")
+            }
+        }
+        // キーボードの完了キーだけでは確定の操作が見えないので、押せるボタンも置く
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("通知に出す名前") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { rename() }),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(onClick = rename, enabled = canRename) { Text("変更") }
+        }
+        val alone = Kaeruyo.members.size <= 1
+        Button(onClick = Kaeruyo::send, enabled = ready && !alone, modifier = Modifier.fillMaxWidth().height(100.dp)) {
             Text("帰るよ", fontSize = 40.sp, fontWeight = FontWeight.Bold)
         }
+        if (Kaeruyo.credentials != null && alone) {
+            Text(KaeruyoApi.ALONE_HINT, style = MaterialTheme.typography.bodySmall)
+        }
+        // 結果は押したボタンのすぐ下に出す。一覧が長いと最下部は見えない
+        Text(Kaeruyo.status, style = MaterialTheme.typography.bodyLarge)
 
         Text("メンバー", style = MaterialTheme.typography.titleMedium)
         for (m in Kaeruyo.members) {
@@ -141,8 +159,6 @@ private fun KaeruyoScreen(onPermission: (Boolean) -> Unit) {
             enabled = ready && Kaeruyo.members.size > 1,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("グループを抜ける") }
-
-        Text(Kaeruyo.status, style = MaterialTheme.typography.bodyLarge)
     }
 
     Kaeruyo.invite?.let { InviteDialog(it) { Kaeruyo.invite = null } }

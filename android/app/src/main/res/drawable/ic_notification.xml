@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 通知の小さいアイコン。ランチャーと同じ家の形を、余白を詰めて白一色で描く -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="56"
+    android:viewportHeight="56">
+    <group android:translateX="-26" android:translateY="-27">
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M54,30 L82,54 L76,54 L76,80 L32,80 L32,54 L26,54 Z M48,80 L48,64 L60,64 L60,80 Z" />
+    </group>
+</vector>

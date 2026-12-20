@@ -8,6 +8,7 @@ struct ContentView: View {
     @State private var scanning = false
     @State private var removing: Member?
     @State private var confirmLeave = false
+    @FocusState private var editingName: Bool
 
     var body: some View {
         List {
@@ -17,9 +18,12 @@ struct ContentView: View {
                     TextField("名前", text: $name)
                         .font(.title2)
                         .accessibilityLabel("通知に出す名前")
-                        .onSubmit { Task { await model.register(name: name) } }
-                    Button("変更") { Task { await model.register(name: name) } }
+                        .focused($editingName)
+                        .submitLabel(.done)
+                        .onSubmit(rename)
+                    Button("変更", action: rename)
                         .buttonStyle(.bordered)
+                        .disabled(!canRename)
                 }
                 Button {
                     Task { await model.send() }
@@ -29,7 +33,12 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, minHeight: 100)
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(model.credentials == nil || model.busy)
+                .disabled(model.credentials == nil || model.busy || !model.hasOthers)
+                if model.credentials != nil && !model.hasOthers {
+                    Text(KaeruyoAPI.aloneHint).font(.footnote).foregroundStyle(.secondary)
+                }
+                // 結果は押したボタンのすぐ下に出す。一覧が長いと最下部は見えない
+                Text(model.status).foregroundStyle(.secondary)
             }
 
             Section("メンバー") {
@@ -60,11 +69,8 @@ struct ContentView: View {
                     .disabled(!model.hasOthers)
             }
             .disabled(model.credentials == nil || model.busy)
-
-            Section {
-                Text(model.status).foregroundStyle(.secondary)
-            }
         }
+        .scrollDismissesKeyboard(.immediately)
         .refreshable { await model.refresh() }
         #if DEBUG
             // E2Eテスト（KaeruyoUITests）はカメラを使えないので、スキャナーが返す文字列を起動時の環境変数で渡す
@@ -98,6 +104,17 @@ struct ContentView: View {
         .confirmationDialog(model.isOwner ? "抜けるとグループは解散します" : "グループを抜けますか", isPresented: $confirmLeave, titleVisibility: .visible) {
             Button("抜ける", role: .destructive) { Task { await model.leave() } }
         }
+    }
+
+    private var canRename: Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        return !trimmed.isEmpty && trimmed != model.members.first(where: \.isSelf)?.name
+    }
+
+    private func rename() {
+        editingName = false
+        guard canRename else { return }
+        Task { await model.register(name: name.trimmingCharacters(in: .whitespaces), done: "名前を変更しました") }
     }
 
     private var joinTitle: String { "\(model.pending?.preview.inviterName ?? "")さんのグループに参加しますか" }

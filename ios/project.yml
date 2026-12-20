@@ -28,11 +28,16 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: 帰るよ
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_NSCameraUsageDescription: 招待のQRコードを読み取るためにカメラを使います
+        MARKETING_VERSION: "1.0"
+        # CIはアップロードのたびに実行番号で上書きする。TestFlightは同じ番号を受け付けない
+        CURRENT_PROJECT_VERSION: "1"
     info:
       path: Kaeruyo/Info.plist
       properties:
         KaeruyoAPIURL: $(API_URL)
         KaeruyoAPIKey: $(API_KEY)
+        # HTTPSだけを使うので輸出規制の申告は不要。毎回のTestFlightでの質問を省く
+        ITSAppUsesNonExemptEncryption: false
     entitlements:
       path: Kaeruyo/Kaeruyo.entitlements
       properties:

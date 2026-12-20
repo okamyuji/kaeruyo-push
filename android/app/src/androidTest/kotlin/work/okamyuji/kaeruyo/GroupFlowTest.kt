@@ -2,6 +2,7 @@ package work.okamyuji.kaeruyo
 
 import android.Manifest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import org.json.JSONObject
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -21,6 +23,7 @@ import java.net.URL
 
 private const val PARTNER = "E2E相手"
 private const val TIMEOUT = 20_000L
+private const val JOINER = "E2E参加者"
 
 /**
  * デプロイ済みのAPIを相手に、QRを読んでから参加、送信、脱退までを画面の操作で通す。
@@ -51,11 +54,32 @@ class GroupFlowTest {
 
         compose.onNodeWithText("帰るよ").performClick()
         compose.waitUntilAtLeastOneExists(hasText("1人に送りました", substring = true), TIMEOUT)
+        val sentTop = compose.onNodeWithText("1人に送りました", substring = true).fetchSemanticsNode().boundsInRoot.top
+        val partnerTop = compose.onNodeWithText("$PARTNER ・オーナー").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("結果がボタンの近くに出ない", sentTop < partnerTop)
 
         compose.onNodeWithText("グループを抜ける").performClick()
         compose.onNodeWithText("抜ける").performClick()
         compose.waitUntilAtLeastOneExists(hasText("グループを抜けました"), TIMEOUT)
         compose.waitUntilDoesNotExist(hasText("$PARTNER ・オーナー"), TIMEOUT)
+        compose.onNodeWithText("帰るよ").assertIsNotEnabled()
+        compose.onNodeWithText(KaeruyoApi.ALONE_HINT).assertExists()
+    }
+
+    @Test
+    fun inviteDialogClosesWhenSomeoneJoins() {
+        compose.waitUntilAtLeastOneExists(hasText("（自分）", substring = true), TIMEOUT)
+        compose.onNodeWithText("招待QRを表示").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("参加する人に読み取ってもらってください"), TIMEOUT)
+        val code = Kaeruyo.invite!!.code
+
+        val r = call(KaeruyoApi.register("e2e-joiner-token", JOINER), null)
+        val joiner = Credentials(r.getString("deviceId"), r.getString("secret"))
+        call(KaeruyoApi.join(code), joiner)
+
+        compose.waitUntilAtLeastOneExists(hasText(JOINER), TIMEOUT)
+        compose.waitUntilDoesNotExist(hasText("参加する人に読み取ってもらってください"), TIMEOUT)
+        call(KaeruyoApi.leave, joiner)
     }
 
     /** 固定の偽トークンで登録するので、何度流しても同じSNSエンドポイントを使い回す */

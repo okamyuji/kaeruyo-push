@@ -72,7 +72,7 @@ object Kaeruyo {
 
     /** トークンを受け取ったときと名前を確定したときに呼ぶ。初回は端末を作り、以後は更新する。
      *  一覧の更新と重なっても捨てないよう、連打よけの対象にしない */
-    suspend fun register(newToken: String? = null) = registering.withLock {
+    suspend fun register(newToken: String? = null, done: String = "登録しました") = registering.withLock {
         newToken?.let { token = it }
         val t = token ?: return@withLock
         perform(guarded = false) {
@@ -85,13 +85,13 @@ object Kaeruyo {
             }
             if (reg.has("secret")) saveCredentials(Credentials(reg.getString("deviceId"), reg.getString("secret")))
             reloadGroup()
-            "登録しました"
+            done
         }
     }
 
     /** 画面から呼ぶ。Activityが破棄されても登録を続ける */
-    fun registerLater(newToken: String? = null) {
-        scope.launch { register(newToken) }
+    fun registerLater(newToken: String? = null, done: String = "登録しました") {
+        scope.launch { register(newToken, done) }
     }
 
     /** 画面に戻るたびに呼ぶ。利用者の操作と重なっても捨てないよう、連打よけの対象にしない */
@@ -175,9 +175,12 @@ object Kaeruyo {
 
     private suspend fun reloadGroup() {
         val arr = call(KaeruyoApi.group).getJSONArray("members")
-        members = (0 until arr.length()).map { i ->
+        val latest = (0 until arr.length()).map { i ->
             arr.getJSONObject(i).let { Member(it.getString("id"), it.getString("name"), it.getBoolean("self"), it.getBoolean("owner")) }
         }
+        // 招待QRを出している間に人が増えたら、その招待は使われたので閉じる
+        if (invite != null && latest.size > members.size) invite = null
+        members = latest
     }
 
     private fun saveCredentials(c: Credentials?) {

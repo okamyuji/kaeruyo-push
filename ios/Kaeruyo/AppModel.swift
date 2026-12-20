@@ -4,6 +4,12 @@ import Observation
 
 @MainActor @Observable
 final class AppModel {
+    // 開発用の署名はAPNsのsandbox、TestFlightに出すReleaseのビルドは本番の経路のトークンになる
+    #if DEBUG
+        private static let production = false
+    #else
+        private static let production = true
+    #endif
     var status = "通知の許可を確認しています"
     var busy = false
     var members: [Member] = []
@@ -34,18 +40,18 @@ final class AppModel {
     }
 
     /// トークンを受け取ったときと、名前を確定したときに呼ぶ。初回は端末を作り、以後は更新する
-    func register(token newToken: String? = nil, name: String) async {
+    func register(token newToken: String? = nil, name: String, done: String = "登録しました") async {
         if let newToken { token = newToken }
         guard let token else { return }
         // 起動時の一覧の更新と重なっても捨てないよう、連打よけの対象にしない
         await run(guarded: false) { [self] in
             let reg: Registration
             do {
-                reg = try await call(Registration.self, api.register(token: token, name: name, as: credentials))
+                reg = try await call(Registration.self, api.register(token: token, name: name, as: credentials, production: Self.production))
             } catch where KaeruyoAPI.shouldReRegister(error, saved: credentials) {
                 Keychain.delete()
                 credentials = nil
-                reg = try await call(Registration.self, api.register(token: token, name: name, as: nil))
+                reg = try await call(Registration.self, api.register(token: token, name: name, as: nil, production: Self.production))
             }
             if let secret = reg.secret {
                 let created = Credentials(id: reg.deviceId, secret: secret)
@@ -53,7 +59,7 @@ final class AppModel {
                 credentials = created
             }
             try await reloadGroup()
-            return "登録しました"
+            return done
         }
     }
 
@@ -134,7 +140,10 @@ final class AppModel {
     }
 
     private func reloadGroup() async throws {
-        members = try await call(GroupList.self, api.group(as: needCredentials())).members
+        let latest = try await call(GroupList.self, api.group(as: needCredentials())).members
+        // 招待QRを出している間に人が増えたら、その招待は使われたので閉じる
+        if invite != nil, latest.count > members.count { invite = nil }
+        members = latest
     }
 
     private func needCredentials() throws -> Credentials {

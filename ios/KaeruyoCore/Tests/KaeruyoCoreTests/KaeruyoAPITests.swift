@@ -24,6 +24,12 @@ private func expectAuthenticated(_ req: URLRequest, _ method: String, _ path: St
     #expect(KaeruyoAPI.hexToken(Data()) == "")
 }
 
+@Test func productionBuildsRegisterOnProductionAPNs() throws {
+    let req = try api.register(token: "0aff", name: "とーちゃん", as: nil, production: true)
+
+    #expect(try jsonBody(req) == ["platform": "ios-production", "token": "0aff", "name": "とーちゃん"])
+}
+
 @Test func firstRegistrationSendsNoDeviceHeaders() throws {
     let req = try api.register(token: "0aff", name: "ゆうじ \"\\", as: nil)
 

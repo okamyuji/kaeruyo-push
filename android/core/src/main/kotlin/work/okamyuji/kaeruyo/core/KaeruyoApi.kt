@@ -34,6 +34,8 @@ data class ApiCall(val method: String, val path: String, val body: String? = nul
 /** kaeruyo-pushのAPIへの要求を組み立てる。通信と応答のJSONの読み取りはアプリ側が行う */
 object KaeruyoApi {
     const val MAX_NAME = 20
+    /** 1人のときは帰るよを押せないので、その理由を画面に出す */
+    const val ALONE_HINT = "ほかのメンバーがいないので押せません。招待QRで仲間を加えてください"
     private const val CODE_LENGTH = 26
     private const val INVITE_PREFIX = "kaeruyo://join?"
 

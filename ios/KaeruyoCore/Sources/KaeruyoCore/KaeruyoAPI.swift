@@ -90,6 +90,8 @@ public struct SendResult: Decodable, Equatable, Sendable {
 /// kaeruyo-pushのAPIへの要求を組み立て、応答を読む。通信そのものは呼び出し側のURLSessionが行う
 public struct KaeruyoAPI: Sendable {
     public static let maxName = 20
+    /// 1人のときは帰るよを押せないので、その理由を画面に出す
+    public static let aloneHint = "ほかのメンバーがいないので押せません。招待QRで仲間を加えてください"
 
     let baseURL: URL
     let apiKey: String
@@ -108,11 +110,12 @@ public struct KaeruyoAPI: Sendable {
         guard (1...maxName).contains(name.unicodeScalars.count) else { throw KaeruyoError.invalidName }
     }
 
-    /// credentials が nil なら新しい端末として登録し、あれば名前とトークンを更新する
-    public func register(token: String, name: String, as credentials: Credentials?) throws -> URLRequest {
+    /// credentials が nil なら新しい端末として登録し、あれば名前とトークンを更新する。
+    /// production はTestFlightのビルドで真にする。トークンはAPNsの本番の経路でしか使えない
+    public func register(token: String, name: String, as credentials: Credentials?, production: Bool = false) throws -> URLRequest {
         try Self.validateName(name)
         // [String: String] always encodes, so this cannot fail.
-        let body = try! JSONEncoder().encode(["platform": "ios", "token": token, "name": name])
+        let body = try! JSONEncoder().encode(["platform": production ? "ios-production" : "ios", "token": token, "name": name])
         return request("POST", "devices", credentials, body: body)
     }
 

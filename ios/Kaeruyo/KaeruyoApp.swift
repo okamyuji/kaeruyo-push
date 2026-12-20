@@ -46,7 +46,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     // Without this, iOS drops notifications that arrive while the app is in the foreground.
+    // 開いている間に届いた通知は、参加や脱退の知らせのこともあるので一覧も読み直す
     nonisolated func userNotificationCenter(_: UNUserNotificationCenter, willPresent _: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+        Task { @MainActor in await model.refresh() }
+        return [.banner, .sound]
     }
 }
