@@ -99,7 +99,7 @@ xcodebuild -project Kaeruyo.xcodeproj -scheme Kaeruyo -destination 'generic/plat
 5. TestFlightの外部グループにビルドを付けて審査に出し、通ったら家族をメールアドレスか公開リンクで招待します。
 6. 家族はApp StoreからTestFlightアプリを入れ、招待を受けてから「帰るよ」を入れます。
 
-TestFlightのビルドの期限は90日です。ワークフローは毎月1日に自動で実行され、期限が切れる前に新しいビルドを上げます。
+TestFlightのビルドの期限は90日です。ワークフローは毎月1日に自動で実行され、期限が切れる前に新しいビルドを上げます。ただし公開リポジトリでは60日間コミットなどの活動がないとGitHubが定期実行を止めます。Actionsの画面に「This scheduled workflow is disabled」と出ていたら、「Enable workflow」を押して戻し、手動で1回実行してください。
 
 AndroidはUSBかワイヤレスデバッグで実機をadbにつないでから入れます。
 

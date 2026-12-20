@@ -13,15 +13,15 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: アプリの設定とApp Store ConnectのAPIキーを書き出す
+        with:
+          persist-credentials: false
+      - name: アプリの設定を書き出す
         env:
           API_URL: ${{ secrets.KAERUYO_API_URL }}
           API_KEY: ${{ secrets.KAERUYO_API_KEY }}
-          ASC_KEY: ${{ secrets.ASC_API_KEY_P8 }}
         run: |
           # xcconfig は "//" 以降をコメントとして捨てるため、"/$()/" で区切りを保つ
           printf 'API_URL = %s\nAPI_KEY = %s\n' "$(printf '%s' "$API_URL" | sed 's#//#/$()/#')" "$API_KEY" > ios/Config.xcconfig
-          printf '%s' "$ASC_KEY" > "$RUNNER_TEMP/asc.p8"
       - name: Xcodeのプロジェクトを作る
         env:
           DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
@@ -30,9 +30,12 @@ jobs:
           xcodegen generate --spec ios/project.yml
       - name: ビルドしてTestFlightに上げる
         env:
+          ASC_KEY: ${{ secrets.ASC_API_KEY_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
         run: |
+          # 管理者のキーなので、外部のツール（brewやxcodegen）が動き終わってから書き出す
+          printf '%s' "$ASC_KEY" > "$RUNNER_TEMP/asc.p8"
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/asc.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           xcodebuild archive -project ios/Kaeruyo.xcodeproj -scheme Kaeruyo -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Kaeruyo.xcarchive" \
