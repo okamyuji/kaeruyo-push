@@ -26,6 +26,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_CFBundleDisplayName: 帰るよ
+        INFOPLIST_KEY_NSCameraUsageDescription: 招待のQRコードを読み取るためにカメラを使います
     info:
       path: Kaeruyo/Info.plist
       properties:

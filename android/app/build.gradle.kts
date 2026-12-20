@@ -40,4 +40,6 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.zxing.core)
+    implementation(libs.code.scanner)
 }

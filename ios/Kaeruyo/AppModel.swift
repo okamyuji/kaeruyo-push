@@ -4,11 +4,13 @@ import Observation
 
 @MainActor @Observable
 final class AppModel {
-    private static let endpointKey = "endpointArn"
-
     var status = "通知の許可を確認しています"
-    var sending = false
-    private(set) var endpointArn = UserDefaults.standard.string(forKey: endpointKey)
+    var busy = false
+    var members: [Member] = []
+    var invite: Invite?
+    var pending: (code: String, preview: InvitePreview)?
+    private(set) var credentials = Keychain.load()
+    private var token: String?
 
     private let api: KaeruyoAPI
 
@@ -20,6 +22,9 @@ final class AppModel {
         api = KaeruyoAPI(baseURL: url, apiKey: key)
     }
 
+    var isOwner: Bool { members.contains { $0.isSelf && $0.isOwner } }
+    var hasOthers: Bool { members.count > 1 }
+
     func notificationsDenied() {
         status = "通知が許可されていません。設定アプリで通知を許可してください"
     }
@@ -28,34 +33,113 @@ final class AppModel {
         status = "端末の登録に失敗しました（\(error.localizedDescription)）"
     }
 
-    func register(deviceToken: Data) async {
-        do {
-            let arn = try await call(api.registerRequest(token: KaeruyoAPI.hexToken(deviceToken)), key: "endpointArn")
-            endpointArn = arn
-            UserDefaults.standard.set(arn, forKey: Self.endpointKey)
-            status = "登録しました。ボタンを押すと相手に通知します"
-        } catch {
-            registrationFailed(error)
+    /// トークンを受け取ったときと、名前を確定したときに呼ぶ。初回は端末を作り、以後は更新する
+    func register(token newToken: String? = nil, name: String) async {
+        if let newToken { token = newToken }
+        guard let token else { return }
+        // 起動時の一覧の更新と重なっても捨てないよう、連打よけの対象にしない
+        await run(guarded: false) { [self] in
+            let reg: Registration
+            do {
+                reg = try await call(Registration.self, api.register(token: token, name: name, as: credentials))
+            } catch where KaeruyoAPI.shouldReRegister(error, saved: credentials) {
+                Keychain.delete()
+                credentials = nil
+                reg = try await call(Registration.self, api.register(token: token, name: name, as: nil))
+            }
+            if let secret = reg.secret {
+                let created = Credentials(id: reg.deviceId, secret: secret)
+                try Keychain.save(created)
+                credentials = created
+            }
+            try await reloadGroup()
+            return "登録しました"
         }
     }
 
-    func send(name: String) async {
-        guard let endpointArn else { return }
-        sending = true
-        defer { sending = false }
-        do {
-            _ = try await call(api.sendRequest(endpointArn: endpointArn, name: name), key: "messageId")
-            status = "送りました（\(Date.now.formatted(date: .omitted, time: .shortened))）"
-        } catch KaeruyoError.invalidName {
-            status = "名前は1〜\(KaeruyoAPI.maxName)文字で入れてください"
-        } catch {
-            status = "送信に失敗しました（\(error.localizedDescription)）"
+    func refresh() async {
+        await run { [self] in
+            try await reloadGroup()
+            return nil
         }
     }
 
-    private func call(_ request: URLRequest, key: String) async throws -> String {
+    func send() async {
+        await run { [self] in
+            let r = try await call(SendResult.self, api.send(as: needCredentials()))
+            let time = Date.now.formatted(date: .omitted, time: .shortened)
+            return r.sent == 0 && r.skipped == 0 ? "ほかのメンバーがいません。招待QRで仲間を加えてください"
+                : "\(r.sent)人に送りました（\(time)）" + (r.skipped > 0 ? "。\(r.skipped)人には届けられませんでした" : "")
+        }
+    }
+
+    func createInvite() async {
+        await run { [self] in
+            invite = try await call(Invite.self, api.createInvite(as: needCredentials()))
+            return nil
+        }
+    }
+
+    func scanned(_ text: String) async {
+        guard let code = KaeruyoAPI.inviteCode(from: text) else {
+            status = "このQRは帰るよの招待ではありません"
+            return
+        }
+        await run { [self] in
+            pending = (code, try await call(InvitePreview.self, api.previewInvite(code: code, as: needCredentials())))
+            return nil
+        }
+    }
+
+    func join() async {
+        guard let code = pending?.code else { return }
+        pending = nil
+        await run { [self] in
+            _ = try await call(MemberNames.self, api.join(code: code, as: needCredentials()))
+            try await reloadGroup()
+            return "グループに参加しました"
+        }
+    }
+
+    func remove(_ member: Member) async {
+        await run { [self] in
+            _ = try await call(MemberNames.self, api.remove(memberID: member.id, as: needCredentials()))
+            try await reloadGroup()
+            return "\(member.name)さんを外しました"
+        }
+    }
+
+    func leave() async {
+        await run { [self] in
+            _ = try await call(MemberNames.self, api.leave(as: needCredentials()))
+            try await reloadGroup()
+            return "グループを抜けました"
+        }
+    }
+
+    /// 操作を1つずつ流す。実行中の連打は無視し、失敗はサーバーの文言で status に出す
+    private func run(guarded: Bool = true, _ op: @MainActor () async throws -> String?) async {
+        guard !(guarded && busy) else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            if let message = try await op() { status = message }
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    private func reloadGroup() async throws {
+        members = try await call(GroupList.self, api.group(as: needCredentials())).members
+    }
+
+    private func needCredentials() throws -> Credentials {
+        guard let credentials else { throw URLError(.userAuthenticationRequired) }
+        return credentials
+    }
+
+    private func call<T: Decodable>(_: T.Type, _ request: URLRequest) async throws -> T {
         let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        return try KaeruyoAPI.value(from: data, status: status, key: key)
+        return try KaeruyoAPI.decode(T.self, data: data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 }

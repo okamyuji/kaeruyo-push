@@ -1,3 +1,4 @@
+import KaeruyoCore
 import SwiftUI
 import UIKit
 import UserNotifications
@@ -5,10 +6,15 @@ import UserNotifications
 @main
 struct KaeruyoApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
             ContentView(model: delegate.model)
+        }
+        .onChange(of: phase) { _, now in
+            // 離れている間の参加や削除を、戻ったときに一覧へ反映する
+            if now == .active, delegate.model.credentials != nil { Task { await delegate.model.refresh() } }
         }
     }
 }
@@ -31,7 +37,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
-        Task { await model.register(deviceToken: deviceToken) }
+        let name = UserDefaults.standard.string(forKey: "name") ?? UIDevice.current.name
+        Task { await model.register(token: KaeruyoAPI.hexToken(deviceToken), name: name) }
     }
 
     func application(_: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {

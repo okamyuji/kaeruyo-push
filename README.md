@@ -1,41 +1,42 @@
 # kaeruyo-push
 
-kaeruyo-pushは「帰るよ」ボタンだけを持つiOSとAndroidのアプリです。片方の端末でボタンを押すともう片方の端末に「<名前>が今から帰ります（18:05）」という通知が届きます。通知はAmazon SNSのモバイルプッシュが、iPhoneにはAPNs、AndroidにはFCMを通して届けます。
+kaeruyo-pushは「帰るよ」ボタンを持つiOSとAndroidのアプリです。ボタンを押すと同じグループの自分以外の端末に「<名前>が今から帰ります（18:05）」という通知が届きます。グループへの参加に使うのは、メンバーの端末が出す使い捨てのQRコードです。通知を届けるのはAmazon SNSのモバイルプッシュで、iPhoneにはAPNs、AndroidにはFCMを通します。
 
 ## 仕組み
 
 ```text
-アプリ ──POST /devices, /kaeruyo──> API Gateway（APIキー必須） ──> Lambda（Go, arm64）
-                                                                     │
-                                       SNSトピック <──Publish───────┘
-                                          │  購読ごとのフィルター「sender が自分以外」
-                       ┌──────────────────┴──────────────────┐
-              Platform Application（APNS_SANDBOX）   Platform Application（GCM, FCM v1）
-                       │                                      │
-                    iPhone                                 Android
+アプリ ──HTTPS（APIキー＋端末ID＋秘密の値）──> API Gateway ──> Lambda（Go, arm64）
+                                                                 │
+                                    DynamoDB（端末, グループ, 招待）┤
+                                                                 │ メンバーごとにTargetArnでPublish
+                         ┌───────────────────────────────────────┴──────────┐
+              Platform Application（APNS_SANDBOX）              Platform Application（GCM, FCM v1）
+                         │                                                  │
+                      iPhone                                             Android
 ```
 
-- 端末登録 アプリは起動時に端末トークンを`POST /devices`へ送ります。Lambdaはトークンから[SNSのプラットフォームエンドポイント](https://docs.aws.amazon.com/sns/latest/dg/mobile-platform-endpoint.html)を作り、共通トピックへ購読させます。購読には自分のエンドポイントARNを除く[フィルターポリシー](https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering.html)を付けます。
-- 送信 アプリはボタンが押されると登録時に受け取ったエンドポイントARNと名前を`POST /kaeruyo`へ送ります。Lambdaはトピックへ1回だけPublishし、SNSが押した本人以外の端末へ配ります。
-- 再登録 同じトークンで登録し直しても、SNSは同じエンドポイントを返し、購読も増えません。配信の失敗で無効になったエンドポイントは、再登録の時点でLambdaが有効に戻します。
+- 端末登録 アプリは初回の起動時に端末トークンと名前を`POST /devices`へ送ります。Lambdaはトークンから[SNSのプラットフォームエンドポイント](https://docs.aws.amazon.com/sns/latest/dg/mobile-platform-endpoint.html)を作り、端末IDと秘密の値を返します。サーバーは秘密の値のSHA-256だけを保存します。登録した端末は自分1人のグループのオーナーになります。
+- 招待と参加 メンバーは5分で失効する招待QRを出します。読み取った人は招待した人とメンバーの名前を確かめてから参加します。招待は1回しか使えません。誰かが参加するとほかのメンバーに通知が届きます。
+- 送信 Lambdaは送信者のグループから本人以外のメンバーを選び、各エンドポイントへ1件ずつPublishします。グループの外の端末には届きません。
+- オーナー グループを作った人がオーナーです。オーナーはメンバーを外せます。オーナーが抜けるとグループは解散し、ほかのメンバーはそれぞれ1人のグループに戻ります。
 
 ## ディレクトリ
 
 | パス | 内容 |
 |---|---|
-| `backend/` | LambdaのGoのコード。`cmd/lambda`が入口で、`internal/kaeruyo`が入力検証と通知文、`internal/snsgw`がSNSの呼び出し、`internal/httpapi`がAPI Gatewayの要求と応答の変換を受け持ちます |
-| `infra/` | Terraform。SNS、Lambda、API Gateway、配信ログ用のIAMロールを作ります |
+| `backend/` | LambdaのGoのコード。`cmd/lambda`が入口で、`internal/kaeruyo`が操作の規則、`internal/ddbstore`がDynamoDB、`internal/snsgw`がSNS、`internal/httpapi`がAPI Gatewayの要求と応答の変換を受け持ちます。`internal/flow`はflociの上で通しの動作を確かめるテストです |
+| `infra/` | Terraform。SNS、DynamoDB、Lambda、API Gateway、配信ログ用のIAMロールを作ります |
 | `scripts/` | Lambdaのビルドと、アプリの設定ファイルの書き出し |
-| `ios/` | SwiftUIのiOSアプリ |
-| `android/` | Jetpack ComposeのAndroidアプリ |
+| `ios/` | SwiftUIのiOSアプリ。APIの要求の組み立てとQRの解析は`KaeruyoCore`パッケージに分けています |
+| `android/` | Jetpack ComposeのAndroidアプリ。同じ役割のロジックは`core`モジュールにあります |
 | `docs/` | 鍵と設定ファイルの作り方 |
 
 ## 必要なもの
 
-- AWSアカウントの認証情報（SNS、Lambda、API Gateway、IAM、CloudWatch Logsを作れる権限）
-- Terraform、Go、AWS CLI
-- Apple Developer Programのアカウント、Xcode、iPhone実機
-- Firebaseのプロジェクト、Android Studio、Android実機
+- AWSアカウントの認証情報（SNS、DynamoDB、Lambda、API Gateway、IAM、CloudWatch Logsを作れる権限）
+- Terraform、Go、AWS CLI、Docker（flociでの結合テストに使います）
+- Apple Developer Programのアカウント、Xcode、[XcodeGen](https://github.com/yonaskolb/XcodeGen)、iPhone実機
+- Firebaseのプロジェクト、JDK 21、Android SDK、Android実機
 
 iOSのシミュレーターはAPNsのリモート通知を受け取れないので、動作確認には実機を使います。
 
@@ -62,7 +63,33 @@ scripts/write-app-config.sh
 
 `scripts/write-app-config.sh`は、Terraformの出力からAPIのURLとAPIキーを読み、`ios/Config.xcconfig`と`android/local.properties`に書き出します。どちらもgitに入れません。
 
-API Gatewayの使用量プランは、1秒あたり1件、バースト5件、1日1000件に流量を絞っています。APIキーはアプリに埋め込まれるので、この制限が第三者による大量送信を抑えます。
+API Gatewayの使用量プランは、1秒あたり1件、バースト5件、1日1000件に流量を絞っています。APIキーはアプリに埋め込まれるので、第三者がキーを抜き出すこともできます。その場合も、端末の秘密の値と招待がなければグループの通知は受け取れず、送れもしません。
+
+## アプリを入れる
+
+iOSはApple DeveloperのチームIDを渡してXcodeのプロジェクトを生成し、実機向けにビルドします。
+
+```sh
+cd ios
+DEVELOPMENT_TEAM=<チームID> xcodegen generate --spec project.yml
+xcodebuild -project Kaeruyo.xcodeproj -scheme Kaeruyo -destination 'generic/platform=iOS' -allowProvisioningUpdates build
+```
+
+ビルドしたアプリはXcodeの実行ボタンか`xcrun devicectl device install app`で実機に入れます。
+
+AndroidはUSBかワイヤレスデバッグで実機をadbにつないでから入れます。
+
+```sh
+cd android
+./gradlew :app:installDebug
+```
+
+## 使い方
+
+1. 両方の端末でアプリを開き、通知を許可します。名前の欄に、通知に出す名前を入れます。
+2. 片方の端末で「招待QRを表示」を押します。
+3. もう片方の端末で「QRを読み取る」を押してQRを読み、確認画面で「参加する」を押します。
+4. どちらかが「帰るよ」を押すと、もう片方に通知が届きます。
 
 ## APIを確かめる
 
@@ -71,23 +98,31 @@ url=$(terraform -chdir=infra output -raw api_url)
 key=$(terraform -chdir=infra output -raw api_key)
 
 # APIキーなしは403になります
-curl -s -o /dev/null -w '%{http_code}\n' -X POST "$url/kaeruyo"
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$url/notifications"
 
-# 不正な入力は400と理由を返します
-curl -s -X POST "$url/devices" -H "x-api-key: $key" -d '{"platform":"ios","token":"zz"}'
-# {"error":"ios token must be hex"}
+# 端末の認証がなければ401になります
+curl -s -X POST "$url/notifications" -H "x-api-key: $key"
+# {"error":"unauthorized"}
 ```
 
-| エンドポイント | 本文 | 成功時の応答 |
+| メソッドとパス | 端末の認証 | 成功時の応答 |
 |---|---|---|
-| `POST /devices` | `{"platform": "ios" または "android", "token": "<端末トークン>"}` | `{"endpointArn": "..."}` |
-| `POST /kaeruyo` | `{"endpointArn": "<登録で受け取った値>", "name": "<1〜20文字>"}` | `{"messageId": "..."}` |
+| `POST /devices` | なし（新規）、あり（更新） | `{"deviceId", "secret"}`（`secret`は新規のときだけ） |
+| `POST /invites` | あり | `{"code", "expiresAt"}` |
+| `GET /invites/{code}` | あり | `{"inviterName", "members", "closesGroup"}` |
+| `POST /invites/{code}/join` | あり | `{"members"}` |
+| `GET /group` | あり | `{"members": [{"id", "name", "platform", "self", "owner"}]}` |
+| `POST /group/members/{id}/remove` | あり（オーナーだけ） | `{"members"}` |
+| `POST /group/leave` | あり | `{"members"}` |
+| `POST /notifications` | あり | `{"sent", "skipped"}` |
 
-入力の誤りは400、SNSの失敗は502と`{"error":"upstream"}`を返します。502の詳細はLambdaのログ（`/aws/lambda/kaeruyo-api`）にだけ出ます。
+端末の認証は`x-device-id`と`x-device-secret`のヘッダーで渡します。`POST /devices`の本文は`{"platform": "ios" または "android", "token": "<端末トークン>", "name": "<1〜20文字>"}`です。
+
+入力の誤りは400、AWSの失敗は502と`{"error":"upstream"}`を返します。502の詳細はLambdaのログ（`/aws/lambda/kaeruyo-api`）にだけ出ます。
 
 ## 配信の結果を見る
 
-SNSはPlatform Applicationごとに配信の結果をすべてCloudWatch Logsへ書きます。トピック経由で配信した場合もログはPlatform Application側のロググループに出ます。
+SNSはPlatform Applicationごとに配信の結果をすべてCloudWatch Logsへ書きます。ロググループの保存期間は14日です。
 
 ```text
 sns/<リージョン>/<アカウントID>/app/APNS_SANDBOX/kaeruyo-ios           成功
@@ -106,7 +141,9 @@ aws logs filter-log-events \
 
 失敗のログの`delivery.providerResponse`には、APNsやFCMが返した理由（`BadDeviceToken`など）が入ります。
 
-## バックエンドのテスト
+## テスト
+
+バックエンドの単体テストと変異テストは次のとおりです。
 
 ```sh
 cd backend
@@ -116,7 +153,23 @@ go test -count=1 -cover ./...
 gremlins unleash ./...
 ```
 
-`gremlins`は変異テストのツールです。コードを少しずつ書き換えた変異体を作り、テストがその変化を検出できるかを確かめます。GitHub Actionsは[okamyuji/reusable-workflows](https://github.com/okamyuji/reusable-workflows)のGoとセキュリティの共通ワークフローを`.github/workflows/ci.yml`経由で実行します。
+`gremlins`は変異テストのツールです。コードを少しずつ書き換えた変異体を作り、テストがその変化を検出できるかを確かめます。
+
+DynamoDBとSNSを使う結合テストは、AWSのエミュレータ[floci](https://github.com/floci-io/floci)の上で動かします。テストは`KAERUYO_DDB_ENDPOINT`を設定したときだけ動く作りです。
+
+```sh
+docker compose up -d
+KAERUYO_DDB_ENDPOINT=http://localhost:4577 go -C backend test -count=1 ./internal/ddbstore/ ./internal/flow/
+```
+
+アプリのロジックのテストは次のとおりです。
+
+```sh
+swift test --package-path ios/KaeruyoCore
+(cd android && ./gradlew :core:test :core:pitest)
+```
+
+GitHub Actionsは[okamyuji/reusable-workflows](https://github.com/okamyuji/reusable-workflows)のGoとセキュリティの共通ワークフローを`.github/workflows/ci.yml`経由で実行します。
 
 ## 片付ける
 

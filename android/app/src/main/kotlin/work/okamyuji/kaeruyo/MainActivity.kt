@@ -9,34 +9,44 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
-import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.google.firebase.messaging.FirebaseMessaging
-import kotlinx.coroutines.launch
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,9 +63,9 @@ class MainActivity : ComponentActivity() {
     private fun onPermission(granted: Boolean) {
         if (!granted) return Kaeruyo.notificationsDenied()
         FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-            val token = task.result
-            if (task.isSuccessful && token != null) {
-                lifecycleScope.launch { Kaeruyo.register(applicationContext, token) }
+            // 失敗した Task の result を読むと例外になるので、成功を確かめてから読む
+            if (task.isSuccessful) {
+                Kaeruyo.registerLater(task.result)
             } else {
                 Kaeruyo.status = "FCMのトークンを取得できませんでした（${task.exception?.message}）"
             }
@@ -66,10 +76,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun KaeruyoScreen(onPermission: (Boolean) -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val prefs = remember(context) { context.getSharedPreferences("kaeruyo", 0) }
-    var name by rememberSaveable { mutableStateOf(prefs.getString("name", null) ?: Build.MODEL) }
+    var name by rememberSaveable { mutableStateOf(Kaeruyo.name) }
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmLeave by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), onPermission)
+    val ready = Kaeruyo.credentials != null && !Kaeruyo.busy
 
     LaunchedEffect(Unit) {
         // Android 12 and below have no runtime permission; the user may still have turned notifications off.
@@ -79,29 +90,96 @@ private fun KaeruyoScreen(onPermission: (Boolean) -> Unit) {
             onPermission(NotificationManagerCompat.from(context).areNotificationsEnabled())
         }
     }
+    // 離れている間の参加や削除を、戻ったときに一覧へ反映する
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (Kaeruyo.credentials != null) Kaeruyo.refresh()
+    }
 
     Column(
-        Modifier.safeDrawingPadding().padding(24.dp).fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        Modifier.safeDrawingPadding().padding(24.dp).fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         OutlinedTextField(
             value = name,
-            onValueChange = {
-                name = it
-                prefs.edit().putString("name", it).apply()
-            },
+            onValueChange = { name = it },
             label = { Text("通知に出す名前") },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+                Kaeruyo.name = name
+                Kaeruyo.registerLater()
+            }),
             modifier = Modifier.fillMaxWidth(),
         )
-        Button(
-            onClick = { scope.launch { Kaeruyo.send(name) } },
-            enabled = Kaeruyo.endpointArn != null && !Kaeruyo.sending,
-            modifier = Modifier.fillMaxWidth().height(120.dp),
-        ) {
+        Button(onClick = Kaeruyo::send, enabled = ready, modifier = Modifier.fillMaxWidth().height(100.dp)) {
             Text("帰るよ", fontSize = 40.sp, fontWeight = FontWeight.Bold)
         }
+
+        Text("メンバー", style = MaterialTheme.typography.titleMedium)
+        for (m in Kaeruyo.members) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(m.name + (if (m.self) "（自分）" else "") + (if (m.owner) " ・オーナー" else ""), Modifier.weight(1f))
+                if (Kaeruyo.isOwner && !m.self) {
+                    TextButton(onClick = { removing = m.id }, enabled = ready) { Text("外す") }
+                }
+            }
+        }
+
+        OutlinedButton(onClick = Kaeruyo::createInvite, enabled = ready, modifier = Modifier.fillMaxWidth()) { Text("招待QRを表示") }
+        OutlinedButton(
+            onClick = {
+                val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+                GmsBarcodeScanning.getClient(context, options).startScan()
+                    .addOnSuccessListener { it.rawValue?.let(Kaeruyo::scanned) }
+                    .addOnFailureListener { Kaeruyo.status = "QRを読み取れませんでした（${it.message}）" }
+            },
+            enabled = ready,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("QRを読み取る") }
+        OutlinedButton(
+            onClick = { confirmLeave = true },
+            enabled = ready && Kaeruyo.members.size > 1,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("グループを抜ける") }
+
         Text(Kaeruyo.status, style = MaterialTheme.typography.bodyLarge)
     }
+
+    Kaeruyo.invite?.let { InviteDialog(it) { Kaeruyo.invite = null } }
+
+    Kaeruyo.pending?.let { p ->
+        Confirm(
+            title = "${p.inviterName}さんのグループに参加しますか",
+            text = "メンバー：" + p.members.joinToString("、") + if (p.closesGroup) "\n今のグループは解散します" else "",
+            ok = "参加する",
+            onOk = Kaeruyo::join,
+            onDismiss = { Kaeruyo.pending = null },
+        )
+    }
+
+    Kaeruyo.members.find { it.id == removing }?.let { m ->
+        Confirm("${m.name}さんをグループから外しますか", null, "外す", { Kaeruyo.remove(m) }) { removing = null }
+    }
+
+    if (confirmLeave) {
+        Confirm(if (Kaeruyo.isOwner) "抜けるとグループは解散します" else "グループを抜けますか", null, "抜ける", Kaeruyo::leave) {
+            confirmLeave = false
+        }
+    }
+}
+
+@Composable
+private fun Confirm(title: String, text: String?, ok: String, onOk: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = text?.let { { Text(it) } },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                onOk()
+            }) { Text(ok) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("やめる") } },
+    )
 }

@@ -5,6 +5,8 @@ composeBom = "2026.12.00"
 activityCompose = "1.13.0"
 firebaseBom = "35.3.0"
 googleServices = "4.6.0"
+zxing = "3.6.0"
+codeScanner = "16.1.0"
 junit = "5.14.5"
 kover = "0.9.11"
 pitest = "1.19.0"
@@ -17,6 +19,8 @@ compose-material3 = { module = "androidx.compose.material3:material3" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "codeScanner" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
