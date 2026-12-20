@@ -1,0 +1,41 @@
+name: TestFlight
+# TestFlightのビルドは90日で切れるので、月に1回上げ直す。手動でも流せる
+on:
+  schedule:
+    - cron: "0 0 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: アプリの設定とApp Store ConnectのAPIキーを書き出す
+        env:
+          API_URL: ${{ secrets.KAERUYO_API_URL }}
+          API_KEY: ${{ secrets.KAERUYO_API_KEY }}
+          ASC_KEY: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          # xcconfig は "//" 以降をコメントとして捨てるため、"/$()/" で区切りを保つ
+          printf 'API_URL = %s\nAPI_KEY = %s\n' "$(printf '%s' "$API_URL" | sed 's#//#/$()/#')" "$API_KEY" > ios/Config.xcconfig
+          printf '%s' "$ASC_KEY" > "$RUNNER_TEMP/asc.p8"
+      - name: Xcodeのプロジェクトを作る
+        env:
+          DEVELOPMENT_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec ios/project.yml
+      - name: ビルドしてTestFlightに上げる
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: |
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/asc.p8" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild archive -project ios/Kaeruyo.xcodeproj -scheme Kaeruyo -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Kaeruyo.xcarchive" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}.${{ github.run_attempt }}" "${auth[@]}"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Kaeruyo.xcarchive" \
+            -exportOptionsPlist ios/ci/ExportOptions.plist -exportPath "$RUNNER_TEMP/export" "${auth[@]}"

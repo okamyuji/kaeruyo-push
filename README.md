@@ -1,6 +1,6 @@
 # kaeruyo-push
 
-kaeruyo-pushは「帰るよ」ボタンを持つiOSとAndroidのアプリです。ボタンを押すと同じグループの自分以外の端末に「<名前>が今から帰ります（18:05）」という通知が届きます。グループへの参加に使うのは、メンバーの端末が出す使い捨てのQRコードです。通知を届けるのはAmazon SNSのモバイルプッシュで、iPhoneにはAPNs、AndroidにはFCMを通します。
+kaeruyo-pushは「帰るよ」ボタンを持つiOSとAndroidのアプリです。ボタンを押すと同じグループの自分以外の端末に「<名前>が今から帰ります（18:05）」という通知が届きます。グループへの参加に使うのはメンバーの端末が出す使い捨てのQRコードです。通知を届けるのはAmazon SNSのモバイルプッシュで、iPhoneにはAPNs、AndroidにはFCMを通します。
 
 ## 仕組み
 
@@ -10,7 +10,7 @@ kaeruyo-pushは「帰るよ」ボタンを持つiOSとAndroidのアプリです�
                                     DynamoDB（端末, グループ, 招待）┤
                                                                  │ メンバーごとにTargetArnでPublish
                          ┌───────────────────────────────────────┴──────────┐
-              Platform Application（APNS_SANDBOX）              Platform Application（GCM, FCM v1）
+   Platform Application（APNS_SANDBOX, APNS）         Platform Application（GCM, FCM v1）
                          │                                                  │
                       iPhone                                             Android
 ```
@@ -18,6 +18,7 @@ kaeruyo-pushは「帰るよ」ボタンを持つiOSとAndroidのアプリです�
 - 端末登録 アプリは初回の起動時に端末トークンと名前を`POST /devices`へ送ります。Lambdaはトークンから[SNSのプラットフォームエンドポイント](https://docs.aws.amazon.com/sns/latest/dg/mobile-platform-endpoint.html)を作り、端末IDと秘密の値を返します。サーバーは秘密の値のSHA-256だけを保存します。登録した端末は自分1人のグループのオーナーになります。
 - 招待と参加 メンバーは5分で失効する招待QRを出します。読み取った人は招待した人とメンバーの名前を確かめてから参加します。招待は1回しか使えません。誰かが参加するとほかのメンバーに通知が届きます。
 - 送信 Lambdaは送信者のグループから本人以外のメンバーを選び、各エンドポイントへ1件ずつPublishします。グループの外の端末には届きません。
+- iPhoneの通知の経路 Xcodeで入れた開発用のビルドはAPNsのsandbox、TestFlightのビルドはAPNsの本番の経路でトークンを受け取ります。アプリは登録のときに`ios`か`ios-production`を送り、Lambdaは対応するPlatform Applicationにエンドポイントを作ります。
 - オーナー グループを作った人がオーナーです。オーナーはメンバーを外せます。オーナーが抜けるとグループは解散し、ほかのメンバーはそれぞれ1人のグループに戻ります。
 
 ## ディレクトリ
@@ -63,7 +64,7 @@ scripts/write-app-config.sh
 
 `scripts/write-app-config.sh`は、Terraformの出力からAPIのURLとAPIキーを読み、`ios/Config.xcconfig`と`android/local.properties`に書き出します。どちらもgitに入れません。
 
-API Gatewayの使用量プランは、1秒あたり1件、バースト5件、1日1000件に流量を絞っています。APIキーはアプリに埋め込まれるので、第三者がキーを抜き出すこともできます。その場合も、端末の秘密の値と招待がなければグループの通知は受け取れず、送れもしません。
+API Gatewayの使用量プランは、1秒あたり5件、バースト20件、1日1000件に流量を絞っています。費用の上限は1日の件数で決まります。APIキーはアプリに埋め込むので、第三者がキーを抜き出すことは防げません。その場合も、端末の秘密の値と招待がなければ、グループの通知を受け取ることも送ることもできません。
 
 ## アプリを入れる
 
@@ -77,21 +78,28 @@ xcodebuild -project Kaeruyo.xcodeproj -scheme Kaeruyo -destination 'generic/plat
 
 ビルドしたアプリはXcodeの実行ボタンか`xcrun devicectl device install app`で実機に入れます。
 
-### 家族のiPhoneに入れる
+### 家族のiPhoneにTestFlightで配る
 
-このアプリはストアで配布せず、開発用の署名で家族のiPhoneに直接入れます。通知も開発用の経路（APNsのsandbox）で届くので、サーバーの設定は変えません。
+家族のiPhoneにはTestFlightの外部テスターとして配るので、家族は開発者アカウントのメンバーになりません。ただし外部テストの最初のビルドだけはAppleのベータ審査を通す必要があります。
 
-1. 家族のiPhoneをMacにケーブルでつなぎ、「このコンピュータを信頼しますか」で「信頼」を押します。
-2. iPhoneで「設定 → プライバシーとセキュリティ → デベロッパモード」をオンにして、再起動します。
-3. リポジトリの最上位で、次のコマンドでビルドして入れます。`-allowProvisioningDeviceRegistration`が、初めての端末をApple Developerに登録します。
+1. App Store Connectでアプリ（Bundle ID `work.okamyuji.kaeruyo`）を作り、TestFlightの「テスト情報」を入力します。
+2. 「ユーザとアクセス → 統合 → App Store Connect API」で、役割「管理者」のチームキーを作ります。CIで署名に使う配布用の証明書を、Appleのクラウドで自動管理するためです。
+3. GitHubのリポジトリのSecretsに、次の値を登録します。
 
-```sh
-xcrun xctrace list devices   # iPhoneのUDIDを調べる
-xcodebuild -project ios/Kaeruyo.xcodeproj -scheme Kaeruyo -destination 'id=<UDID>' -derivedDataPath ios/build -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
-xcrun devicectl device install app --device <UDID> ios/build/Build/Products/Debug-iphoneos/Kaeruyo.app
-```
+| Secret | 値 |
+|---|---|
+| `KAERUYO_API_URL` | `terraform -chdir=infra output -raw api_url` |
+| `KAERUYO_API_KEY` | `terraform -chdir=infra output -raw api_key` |
+| `ASC_API_KEY_P8` | App Store Connect APIキーの`.p8`ファイルの中身 |
+| `ASC_API_KEY_ID` | APIキーのキーID |
+| `ASC_API_ISSUER_ID` | APIキーの画面に出る発行者ID（Issuer ID） |
+| `APPLE_TEAM_ID` | Apple DeveloperのチームID |
 
-開発用の署名には期限があります。期限が切れるとアプリが起動しなくなるので、同じ手順で入れ直します。入れ直しても端末の登録とグループは残ります。
+4. GitHub Actionsの「TestFlight」ワークフローを手動で実行すると、ビルドしてTestFlightに上げます。ビルド番号には実行番号を使います。
+5. TestFlightの外部グループにビルドを付けて審査に出し、通ったら家族をメールアドレスか公開リンクで招待します。
+6. 家族はApp StoreからTestFlightアプリを入れ、招待を受けてから「帰るよ」を入れます。
+
+TestFlightのビルドの期限は90日です。ワークフローは毎月1日に自動で実行され、期限が切れる前に新しいビルドを上げます。
 
 AndroidはUSBかワイヤレスデバッグで実機をadbにつないでから入れます。
 
@@ -171,7 +179,7 @@ gremlins unleash ./...
 
 `gremlins`は変異テストのツールです。コードを少しずつ書き換えた変異体を作り、テストがその変化を検出できるかを確かめます。
 
-DynamoDBとSNSを使う結合テストは、AWSのエミュレータ[floci](https://github.com/floci-io/floci)の上で動かします。テストは`KAERUYO_DDB_ENDPOINT`を設定したときだけ動く作りで、CIでもflociを起動して毎回流します。
+DynamoDBとSNSを使う結合テストは、AWSのエミュレータ[floci](https://github.com/floci-io/floci)の上で動かします。テストが動くのは`KAERUYO_DDB_ENDPOINT`を設定したときだけです。CIでもflociを起動して毎回流します。
 
 ```sh
 docker compose up -d
@@ -185,7 +193,7 @@ swift test --package-path ios/KaeruyoCore
 (cd android && ./gradlew :core:test :core:pitest)
 ```
 
-QRを読んでから参加、送信、脱退までのE2Eテストは、デプロイ済みのAPIを相手に実機で動かします。テストが相手役の端末をAPIで登録して招待を作り、カメラの代わりにQRの中身をアプリへ渡します。相手役は固定の偽トークンで登録するので、何度流しても同じSNSエンドポイントを使い回します。iPhoneでは「設定 → プライバシーとセキュリティ → デベロッパ」の「UIオートメーションを有効にする」をオンにし、ロックを解除しておきます。
+QRを読んでから参加、送信、脱退までのE2Eテストは、デプロイ済みのAPIを相手に実機で動かします。テストが相手役の端末をAPIで登録して招待を作り、カメラの代わりにQRの中身をアプリへ渡します。相手役の登録には固定の偽トークンを使うので、何度流してもSNSエンドポイントは増えません。家族が普段使う端末でE2Eを流すと、その端末はテストの中で相手役のグループに参加し、抜けた時点で1人のグループに戻ります。Androidの`connectedDebugAndroidTest`は終わるとアプリをアンインストールするので、端末の登録も消えます。流したあとはアプリを開き直し、招待QRでグループに入り直してください。iPhoneでは「設定 → プライバシーとセキュリティ → デベロッパ」の「UIオートメーションを有効にする」をオンにし、ロックを解除しておいてください。
 
 ```sh
 (cd android && ./gradlew :app:connectedDebugAndroidTest)
