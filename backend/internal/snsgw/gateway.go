@@ -1,4 +1,4 @@
-// Package snsgw Amazon SNSのモバイルプッシュで kaeruyo.Gateway を実装する
+// Package snsgw Amazon SNSのモバイルプッシュで kaeruyo.Pusher を実装する
 package snsgw
 
 import (
@@ -6,7 +6,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/service/sns"
 	"github.com/aws/aws-sdk-go-v2/service/sns/types"
@@ -19,25 +18,22 @@ type API interface {
 	CreatePlatformEndpoint(context.Context, *sns.CreatePlatformEndpointInput, ...func(*sns.Options)) (*sns.CreatePlatformEndpointOutput, error)
 	GetEndpointAttributes(context.Context, *sns.GetEndpointAttributesInput, ...func(*sns.Options)) (*sns.GetEndpointAttributesOutput, error)
 	SetEndpointAttributes(context.Context, *sns.SetEndpointAttributesInput, ...func(*sns.Options)) (*sns.SetEndpointAttributesOutput, error)
-	Subscribe(context.Context, *sns.SubscribeInput, ...func(*sns.Options)) (*sns.SubscribeOutput, error)
 	Publish(context.Context, *sns.PublishInput, ...func(*sns.Options)) (*sns.PublishOutput, error)
 }
 
 type Gateway struct {
-	api      API
-	topicARN string
-	apps     map[kaeruyo.Platform]string
+	api  API
+	apps map[kaeruyo.Platform]string
 }
 
-func New(api API, topicARN, iosAppARN, androidAppARN string) *Gateway {
+func New(api API, iosAppARN, androidAppARN string) *Gateway {
 	return &Gateway{
-		api:      api,
-		topicARN: topicARN,
-		apps:     map[kaeruyo.Platform]string{kaeruyo.IOS: iosAppARN, kaeruyo.Android: androidAppARN},
+		api:  api,
+		apps: map[kaeruyo.Platform]string{kaeruyo.IOS: iosAppARN, kaeruyo.Android: androidAppARN},
 	}
 }
 
-func (g *Gateway) RegisterDevice(ctx context.Context, p kaeruyo.Platform, token string) (string, error) {
+func (g *Gateway) CreateEndpoint(ctx context.Context, p kaeruyo.Platform, token string) (string, error) {
 	ep, err := g.api.CreatePlatformEndpoint(ctx, &sns.CreatePlatformEndpointInput{
 		PlatformApplicationArn: new(g.apps[p]),
 		Token:                  new(token),
@@ -49,20 +45,6 @@ func (g *Gateway) RegisterDevice(ctx context.Context, p kaeruyo.Platform, token 
 	// APNs/FCM may disable an endpoint after a failed delivery; re-registering the same token must revive it.
 	if err := g.enable(ctx, arn); err != nil {
 		return "", err
-	}
-	filter, err := json.Marshal(filterPolicy{Sender: []anythingBut{{arn}}})
-	if err != nil {
-		return "", fmt.Errorf("filter policy: %w", err)
-	}
-	// Subscribe is idempotent for the same topic, endpoint and attributes, so re-registration adds no duplicate.
-	if _, err := g.api.Subscribe(ctx, &sns.SubscribeInput{
-		TopicArn:              new(g.topicARN),
-		Protocol:              new("application"),
-		Endpoint:              new(arn),
-		Attributes:            map[string]string{"FilterPolicy": string(filter), "FilterPolicyScope": "MessageAttributes"},
-		ReturnSubscriptionArn: true,
-	}); err != nil {
-		return "", fmt.Errorf("subscribe: %w", err)
 	}
 	return arn, nil
 }
@@ -82,14 +64,6 @@ func (g *Gateway) enable(ctx context.Context, arn string) error {
 		return fmt.Errorf("enable endpoint: %w", err)
 	}
 	return nil
-}
-
-type filterPolicy struct {
-	Sender []anythingBut `json:"sender"`
-}
-
-type anythingBut struct {
-	AnythingBut string `json:"anything-but"`
 }
 
 type alert struct {
@@ -115,21 +89,24 @@ type fcmPayload struct {
 	} `json:"fcmV1Message"`
 }
 
-func (g *Gateway) Broadcast(ctx context.Context, senderARN string, n kaeruyo.Notification) (string, error) {
+// Push 1つのエンドポイントへ届ける。無効なエンドポイントは kaeruyo.ErrEndpointDisabled で知らせる
+func (g *Gateway) Push(ctx context.Context, endpointARN string, n kaeruyo.Notification) error {
 	msg, err := message(n)
 	if err != nil {
-		return "", err
+		return err
 	}
-	out, err := g.api.Publish(ctx, &sns.PublishInput{
-		TopicArn:          new(g.topicARN),
-		MessageStructure:  new("json"),
-		Message:           new(msg),
-		MessageAttributes: map[string]types.MessageAttributeValue{"sender": {DataType: new("String"), StringValue: new(senderARN)}},
+	_, err = g.api.Publish(ctx, &sns.PublishInput{
+		TargetArn:        new(endpointARN),
+		MessageStructure: new("json"),
+		Message:          new(msg),
 	})
-	if err != nil {
-		return "", fmt.Errorf("publish: %w", err)
+	if _, ok := errors.AsType[*types.EndpointDisabledException](err); ok {
+		return fmt.Errorf("publish: %w", kaeruyo.ErrEndpointDisabled)
 	}
-	return *out.MessageId, nil
+	if err != nil {
+		return fmt.Errorf("publish: %w", err)
+	}
+	return nil
 }
 
 func message(n kaeruyo.Notification) (string, error) {
@@ -147,15 +124,4 @@ func message(n kaeruyo.Notification) (string, error) {
 		return "", fmt.Errorf("message: %w", err)
 	}
 	return string(out), nil
-}
-
-// OwnsEndpoint 送信者ARNがこのアプリのエンドポイントかを見る。他人のARNを騙った送信を拒むため
-func (g *Gateway) OwnsEndpoint(arn string) bool {
-	for _, app := range g.apps {
-		prefix := strings.Replace(app, ":app/", ":endpoint/", 1) + "/"
-		if id, ok := strings.CutPrefix(arn, prefix); ok && id != "" {
-			return true
-		}
-	}
-	return false
 }

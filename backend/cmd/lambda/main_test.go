@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-var required = []string{"TOPIC_ARN", "IOS_APP_ARN", "ANDROID_APP_ARN"}
+var required = []string{"TABLE_NAME", "IOS_APP_ARN", "ANDROID_APP_ARN"}
 
 func setAll(t *testing.T) {
 	for _, k := range required {
@@ -44,19 +44,19 @@ func TestSetupReportsAWSConfigFailure(t *testing.T) {
 
 func TestRunStartsLambdaWithHandler(t *testing.T) {
 	setAll(t)
-	var started any
-	if code := run(t.Context(), slog.Default(), func(h any) { started = h }); code != 0 || started == nil {
+	var started handlerFunc
+	if code := run(t.Context(), slog.Default(), func(h handlerFunc) { started = h }); code != 0 || started == nil {
 		t.Fatalf("code %d started %v", code, started)
 	}
 }
 
 func TestRunExitsNonZeroWithoutStartingOnSetupFailure(t *testing.T) {
 	setAll(t)
-	t.Setenv("TOPIC_ARN", "")
+	t.Setenv("TABLE_NAME", "")
 	var logs strings.Builder
 	started := false
-	code := run(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), func(any) { started = true })
-	if code != 1 || started || !strings.Contains(logs.String(), "TOPIC_ARN") {
+	code := run(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), func(handlerFunc) { started = true })
+	if code != 1 || started || !strings.Contains(logs.String(), "TABLE_NAME") {
 		t.Fatalf("code %d started %v logs %q", code, started, logs.String())
 	}
 }

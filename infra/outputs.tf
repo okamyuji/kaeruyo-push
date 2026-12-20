@@ -7,6 +7,3 @@ output "api_key" {
   sensitive = true
 }
 
-output "topic_arn" {
-  value = aws_sns_topic.kaeruyo.arn
-}

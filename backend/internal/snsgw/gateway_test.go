@@ -8,13 +8,13 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/service/sns"
+	"github.com/aws/aws-sdk-go-v2/service/sns/types"
 
 	"github.com/okamyuji/kaeruyo-push/backend/internal/kaeruyo"
 	"github.com/okamyuji/kaeruyo-push/backend/internal/snsgw"
 )
 
 const (
-	topic      = "arn:aws:sns:ap-northeast-1:123:kaeruyo"
 	iosApp     = "arn:aws:sns:ap-northeast-1:123:app/APNS/kaeruyo-ios"
 	androidApp = "arn:aws:sns:ap-northeast-1:123:app/GCM/kaeruyo-android"
 	endpoint   = "arn:aws:sns:ap-northeast-1:123:endpoint/APNS/kaeruyo-ios/e1"
@@ -27,8 +27,8 @@ type fakeSNS struct {
 	calls   []string
 	create  *sns.CreatePlatformEndpointInput
 	set     *sns.SetEndpointAttributesInput
-	sub     *sns.SubscribeInput
 	pub     *sns.PublishInput
+	pubErr  error
 }
 
 var errBoom = errors.New("boom")
@@ -58,29 +58,22 @@ func (f *fakeSNS) SetEndpointAttributes(_ context.Context, in *sns.SetEndpointAt
 	return &sns.SetEndpointAttributesOutput{}, f.step("set")
 }
 
-func (f *fakeSNS) Subscribe(_ context.Context, in *sns.SubscribeInput, _ ...func(*sns.Options)) (*sns.SubscribeOutput, error) {
-	f.sub = in
-	return &sns.SubscribeOutput{}, f.step("subscribe")
-}
-
 func (f *fakeSNS) Publish(_ context.Context, in *sns.PublishInput, _ ...func(*sns.Options)) (*sns.PublishOutput, error) {
 	f.pub = in
+	if f.pubErr != nil {
+		return nil, f.pubErr
+	}
 	return &sns.PublishOutput{MessageId: new("m-1")}, f.step("publish")
 }
 
 func newGateway(f *fakeSNS) *snsgw.Gateway {
-	return snsgw.New(f, topic, iosApp, androidApp)
+	return snsgw.New(f, iosApp, androidApp)
 }
 
-type subscription struct {
-	topic, protocol, endpoint, filter, scope string
-	returnARN                                bool
-}
-
-func TestRegisterDeviceSubscribesWithFilterExcludingItself(t *testing.T) {
+func TestCreateEndpointUsesIOSApplication(t *testing.T) {
 	f := &fakeSNS{enabled: "true"}
 
-	arn, err := newGateway(f).RegisterDevice(t.Context(), kaeruyo.IOS, "0aff")
+	arn, err := newGateway(f).CreateEndpoint(t.Context(), kaeruyo.IOS, "0aff")
 
 	if err != nil || arn != endpoint {
 		t.Fatalf("got %q, %v", arn, err)
@@ -91,17 +84,11 @@ func TestRegisterDeviceSubscribesWithFilterExcludingItself(t *testing.T) {
 	if f.set != nil {
 		t.Fatal("enabled endpoint must not be re-enabled")
 	}
-	s := f.sub
-	got := subscription{*s.TopicArn, *s.Protocol, *s.Endpoint, s.Attributes["FilterPolicy"], s.Attributes["FilterPolicyScope"], s.ReturnSubscriptionArn}
-	want := subscription{topic, "application", endpoint, `{"sender":[{"anything-but":"` + endpoint + `"}]}`, "MessageAttributes", true}
-	if got != want {
-		t.Fatalf("subscribe\n got %+v\nwant %+v", got, want)
-	}
 }
 
-func TestRegisterDeviceUsesAndroidApplication(t *testing.T) {
+func TestCreateEndpointUsesAndroidApplication(t *testing.T) {
 	f := &fakeSNS{enabled: "true"}
-	if _, err := newGateway(f).RegisterDevice(t.Context(), kaeruyo.Android, "tok"); err != nil {
+	if _, err := newGateway(f).CreateEndpoint(t.Context(), kaeruyo.Android, "tok"); err != nil {
 		t.Fatal(err)
 	}
 	if *f.create.PlatformApplicationArn != androidApp {
@@ -109,9 +96,9 @@ func TestRegisterDeviceUsesAndroidApplication(t *testing.T) {
 	}
 }
 
-func TestRegisterDeviceReEnablesDisabledEndpoint(t *testing.T) {
+func TestCreateEndpointReEnablesDisabledEndpoint(t *testing.T) {
 	f := &fakeSNS{enabled: "false"}
-	if _, err := newGateway(f).RegisterDevice(t.Context(), kaeruyo.IOS, "0aff"); err != nil {
+	if _, err := newGateway(f).CreateEndpoint(t.Context(), kaeruyo.IOS, "0aff"); err != nil {
 		t.Fatal(err)
 	}
 	if f.set == nil || *f.set.EndpointArn != endpoint || f.set.Attributes["Enabled"] != "true" {
@@ -119,10 +106,10 @@ func TestRegisterDeviceReEnablesDisabledEndpoint(t *testing.T) {
 	}
 }
 
-func TestRegisterDeviceStopsAtFirstFailure(t *testing.T) {
-	for _, step := range []string{"create", "get", "set", "subscribe"} {
+func TestCreateEndpointStopsAtFirstFailure(t *testing.T) {
+	for _, step := range []string{"create", "get", "set"} {
 		f := &fakeSNS{enabled: "false", failOn: step}
-		_, err := newGateway(f).RegisterDevice(t.Context(), kaeruyo.IOS, "0aff")
+		_, err := newGateway(f).CreateEndpoint(t.Context(), kaeruyo.IOS, "0aff")
 		if !errors.Is(err, errBoom) {
 			t.Errorf("%s: got %v", step, err)
 		}
@@ -150,7 +137,12 @@ type fcm struct {
 	} `json:"fcmV1Message"`
 }
 
-func decode[T any](t *testing.T, s string) T {
+// payload テストで読むSNSのメッセージの形
+type payload interface {
+	apns | fcm | map[string]string
+}
+
+func decode[T payload](t *testing.T, s string) T {
 	t.Helper()
 	var v T
 	if err := json.Unmarshal([]byte(s), &v); err != nil {
@@ -162,18 +154,17 @@ func decode[T any](t *testing.T, s string) T {
 func publishedMessage(t *testing.T, n kaeruyo.Notification) map[string]string {
 	t.Helper()
 	f := &fakeSNS{}
-	id, err := newGateway(f).Broadcast(t.Context(), endpoint, n)
-	if err != nil || id != "m-1" {
-		t.Fatalf("got %q, %v", id, err)
+	if err := newGateway(f).Push(t.Context(), endpoint, n); err != nil {
+		t.Fatal(err)
 	}
-	p, a := f.pub, f.pub.MessageAttributes["sender"]
-	if *p.TopicArn != topic || *p.MessageStructure != "json" || *a.DataType != "String" || *a.StringValue != endpoint {
-		t.Fatalf("publish %+v sender %+v", p, a)
+	p := f.pub
+	if *p.TargetArn != endpoint || p.TopicArn != nil || *p.MessageStructure != "json" || p.MessageAttributes != nil {
+		t.Fatalf("publish %+v", p)
 	}
 	return decode[map[string]string](t, *p.Message)
 }
 
-func TestBroadcastPublishesAPNsPayload(t *testing.T) {
+func TestPushPublishesAPNsPayload(t *testing.T) {
 	msg := publishedMessage(t, kaeruyo.Notification{Title: "帰るよ", Body: "本文"})
 	if msg["default"] != "本文" {
 		t.Fatalf("default %q", msg["default"])
@@ -186,50 +177,32 @@ func TestBroadcastPublishesAPNsPayload(t *testing.T) {
 	}
 }
 
-func TestBroadcastPublishesFCMv1Payload(t *testing.T) {
+func TestPushPublishesFCMv1Payload(t *testing.T) {
 	m := decode[fcm](t, publishedMessage(t, kaeruyo.Notification{Title: "帰るよ", Body: "本文"})["GCM"]).FcmV1Message.Message
 	if m.Notification.Title != "帰るよ" || m.Notification.Body != "本文" || m.Android.Priority != "high" {
 		t.Fatalf("GCM %+v", m)
 	}
 }
 
-func TestBroadcastReturnsPublishError(t *testing.T) {
-	_, err := newGateway(&fakeSNS{failOn: "publish"}).Broadcast(t.Context(), endpoint, kaeruyo.Notification{})
-	if !errors.Is(err, errBoom) {
+func TestPushReturnsPublishError(t *testing.T) {
+	err := newGateway(&fakeSNS{failOn: "publish"}).Push(t.Context(), endpoint, kaeruyo.Notification{})
+	if !errors.Is(err, errBoom) || errors.Is(err, kaeruyo.ErrEndpointDisabled) {
 		t.Fatalf("got %v", err)
 	}
 }
 
-func TestRegisterDeviceRejectsEndpointARNThatIsNotUTF8(t *testing.T) {
-	f := &fakeSNS{arn: "\xff", enabled: "true"}
-	if _, err := newGateway(f).RegisterDevice(t.Context(), kaeruyo.IOS, "0aff"); err == nil || f.sub != nil {
-		t.Fatalf("got %v, subscribed %v", err, f.sub != nil)
+func TestPushReportsDisabledEndpoint(t *testing.T) {
+	f := &fakeSNS{pubErr: &types.EndpointDisabledException{Message: new("Endpoint is disabled")}}
+	if err := newGateway(f).Push(t.Context(), endpoint, kaeruyo.Notification{}); !errors.Is(err, kaeruyo.ErrEndpointDisabled) {
+		t.Fatalf("got %v", err)
 	}
 }
 
-func TestBroadcastRejectsTextThatIsNotUTF8(t *testing.T) {
+func TestPushRejectsTextThatIsNotUTF8(t *testing.T) {
 	for _, n := range []kaeruyo.Notification{{Title: "\xff"}, {Body: "\xff"}} {
 		f := &fakeSNS{}
-		if _, err := newGateway(f).Broadcast(t.Context(), endpoint, n); err == nil || f.pub != nil {
+		if err := newGateway(f).Push(t.Context(), endpoint, n); err == nil || f.pub != nil {
 			t.Errorf("%+v: got %v, published %v", n, err, f.pub != nil)
-		}
-	}
-}
-
-func TestOwnsEndpoint(t *testing.T) {
-	gw := newGateway(&fakeSNS{})
-	cases := map[string]bool{
-		endpoint: true,
-		"arn:aws:sns:ap-northeast-1:123:endpoint/GCM/kaeruyo-android/e2": true,
-		"arn:aws:sns:ap-northeast-1:123:endpoint/APNS/kaeruyo-ios/":      false,
-		"arn:aws:sns:ap-northeast-1:123:endpoint/APNS/kaeruyo-ios":       false,
-		"arn:aws:sns:ap-northeast-1:999:endpoint/APNS/kaeruyo-ios/e1":    false,
-		"arn:aws:sns:ap-northeast-1:123:endpoint/APNS/kaeruyo-iosX/e1":   false,
-		"x" + endpoint: false,
-	}
-	for arn, want := range cases {
-		if got := gw.OwnsEndpoint(arn); got != want {
-			t.Errorf("%s: got %v", arn, got)
 		}
 	}
 }

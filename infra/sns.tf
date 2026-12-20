@@ -27,13 +27,6 @@ resource "aws_sns_platform_application" "android" {
   success_feedback_sample_rate = "100"
 }
 
-resource "aws_sns_topic" "kaeruyo" {
-  name                                     = "kaeruyo"
-  application_success_feedback_role_arn    = time_sleep.sns_delivery_log_role.triggers["role_arn"]
-  application_failure_feedback_role_arn    = time_sleep.sns_delivery_log_role.triggers["role_arn"]
-  application_success_feedback_sample_rate = 100
-}
-
 resource "aws_iam_role" "sns_delivery_log" {
   name = "kaeruyo-sns-delivery-log"
   assume_role_policy = jsonencode({

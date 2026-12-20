@@ -20,7 +20,7 @@ resource "aws_lambda_function" "api" {
   timeout          = 10
   environment {
     variables = {
-      TOPIC_ARN       = aws_sns_topic.kaeruyo.arn
+      TABLE_NAME      = aws_dynamodb_table.kaeruyo.name
       IOS_APP_ARN     = aws_sns_platform_application.ios.arn
       ANDROID_APP_ARN = aws_sns_platform_application.android.arn
     }
@@ -46,15 +46,16 @@ resource "aws_iam_role_policy" "lambda" {
     Version = "2012-10-17"
     Statement = [
       {
-        # SNS authorizes endpoint attribute calls against the platform application ARN, not the endpoint ARN.
+        # SNS authorizes endpoint calls, Publish to an endpoint included, against the platform application ARN.
         Effect   = "Allow"
-        Action   = ["sns:CreatePlatformEndpoint", "sns:GetEndpointAttributes", "sns:SetEndpointAttributes"]
+        Action   = ["sns:CreatePlatformEndpoint", "sns:GetEndpointAttributes", "sns:SetEndpointAttributes", "sns:Publish"]
         Resource = [aws_sns_platform_application.ios.arn, aws_sns_platform_application.android.arn]
       },
       {
+        # TransactWriteItems is authorized per item action, so it needs no permission of its own.
         Effect   = "Allow"
-        Action   = ["sns:Subscribe", "sns:Publish"]
-        Resource = aws_sns_topic.kaeruyo.arn
+        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:BatchGetItem", "dynamodb:ConditionCheckItem"]
+        Resource = aws_dynamodb_table.kaeruyo.arn
       },
       {
         Effect   = "Allow"
@@ -70,5 +71,5 @@ resource "aws_lambda_permission" "apigw" {
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.api.function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_api_gateway_rest_api.kaeruyo.execution_arn}/*/POST/*"
+  source_arn    = "${aws_api_gateway_rest_api.kaeruyo.execution_arn}/*/*/*"
 }
