@@ -95,11 +95,12 @@ xcodebuild -project Kaeruyo.xcodeproj -scheme Kaeruyo -destination 'generic/plat
 | `ASC_API_ISSUER_ID` | APIキーの画面に出る発行者ID（Issuer ID） |
 | `APPLE_TEAM_ID` | Apple DeveloperのチームID |
 
-4. GitHub Actionsの「TestFlight」ワークフローを手動で実行すると、ビルドしてTestFlightに上げます。ビルド番号には実行番号を使います。
-5. TestFlightの外部グループにビルドを付けて審査に出し、通ったら家族をメールアドレスか公開リンクで招待します。
-6. 家族はApp StoreからTestFlightアプリを入れ、招待を受けてから「帰るよ」を入れます。
+4. TestFlightに外部グループ「家族」を作ります。
+5. GitHub Actionsの「TestFlight」ワークフローを手動で実行します。ビルドしてTestFlightに上げ、処理が終わるのを待ってから「家族」に付けてベータ審査に出します。ビルド番号には実行番号を使います。
+6. 審査に通ったら、家族をメールアドレスか公開リンクで招待します。
+7. 家族はApp StoreからTestFlightアプリを入れ、招待を受けてから「帰るよ」を入れます。
 
-TestFlightのビルドの期限は90日です。ワークフローは毎月1日に自動で実行され、期限が切れる前に新しいビルドを上げます。ただし公開リポジトリでは60日間コミットなどの活動がないとGitHubが定期実行を止めます。Actionsの画面に「This scheduled workflow is disabled」と出ていたら、「Enable workflow」を押して戻し、手動で1回実行してください。
+TestFlightのビルドの期限は90日です。ワークフローは毎月1日に自動で実行され、期限が切れる前に新しいビルドを「家族」に配ります。外部グループには新しいビルドが自動では配られないので、ワークフローがグループに付けて審査に出す仕組みです。同じバージョンのビルドは1件ずつしか審査に出せず、前のビルドが審査中だとこの手順は失敗します。ただし公開リポジトリでは60日間コミットなどの活動がないとGitHubが定期実行を止めます。Actionsの画面に「This scheduled workflow is disabled」と出ていたら、「Enable workflow」を押して戻し、手動で1回実行してください。
 
 AndroidはUSBかワイヤレスデバッグで実機をadbにつないでから入れます。
 

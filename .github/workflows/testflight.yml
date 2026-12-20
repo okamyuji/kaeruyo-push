@@ -42,3 +42,12 @@ jobs:
             CURRENT_PROJECT_VERSION="${{ github.run_number }}.${{ github.run_attempt }}" "${auth[@]}"
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Kaeruyo.xcarchive" \
             -exportOptionsPlist ios/ci/ExportOptions.plist -exportPath "$RUNNER_TEMP/export" "${auth[@]}"
+      - name: 家族のグループに付けてベータ審査に出す
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_KEY_PATH: ${{ runner.temp }}/asc.p8
+          BUNDLE_ID: work.okamyuji.kaeruyo
+          BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+          BETA_GROUP: 家族
+        run: swift ios/ci/Distribute.swift
