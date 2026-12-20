@@ -18,12 +18,12 @@ jobs:
       contents: read
     services:
       floci:
-        image: floci/floci:2.7.0
+        image: floci/floci:2.7.0@sha256:a1e100040c3930a17ac3cf475a26688bd9c11b87ddfed37a3064259312338687
         ports:
           - 4577:4566
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: "1.27.x"
           cache-dependency-path: backend/go.sum

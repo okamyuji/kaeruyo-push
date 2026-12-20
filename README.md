@@ -83,12 +83,12 @@ xcodebuild -project Kaeruyo.xcodeproj -scheme Kaeruyo -destination 'generic/plat
 
 1. 家族のiPhoneをMacにケーブルでつなぎ、「このコンピュータを信頼しますか」で「信頼」を押します。
 2. iPhoneで「設定 → プライバシーとセキュリティ → デベロッパモード」をオンにして、再起動します。
-3. 次のコマンドでビルドして入れます。`-allowProvisioningUpdates`が、初めての端末をApple Developerに登録します。
+3. リポジトリの最上位で、次のコマンドでビルドして入れます。`-allowProvisioningDeviceRegistration`が、初めての端末をApple Developerに登録します。
 
 ```sh
 xcrun xctrace list devices   # iPhoneのUDIDを調べる
-xcodebuild -project ios/Kaeruyo.xcodeproj -scheme Kaeruyo -destination 'id=<UDID>' -allowProvisioningUpdates build
-xcrun devicectl device install app --device <UDID> <ビルドしたKaeruyo.appのパス>
+xcodebuild -project ios/Kaeruyo.xcodeproj -scheme Kaeruyo -destination 'id=<UDID>' -derivedDataPath ios/build -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
+xcrun devicectl device install app --device <UDID> ios/build/Build/Products/Debug-iphoneos/Kaeruyo.app
 ```
 
 開発用の署名には期限があります。期限が切れるとアプリが起動しなくなるので、同じ手順で入れ直します。入れ直しても端末の登録とグループは残ります。
@@ -189,7 +189,7 @@ QRを読んでから参加、送信、脱退までのE2Eテストは、デプロ
 
 ```sh
 (cd android && ./gradlew :app:connectedDebugAndroidTest)
-xcodebuild test -project ios/Kaeruyo.xcodeproj -scheme Kaeruyo -destination 'id=<iPhoneのUDID>' -allowProvisioningUpdates
+xcodebuild test -project ios/Kaeruyo.xcodeproj -scheme Kaeruyo -destination 'id=<iPhoneのUDID>' -allowProvisioningUpdates -allowProvisioningDeviceRegistration
 ```
 
 GitHub Actionsは[okamyuji/reusable-workflows](https://github.com/okamyuji/reusable-workflows)のGoとセキュリティの共通ワークフローを`.github/workflows/ci.yml`経由で実行します。
