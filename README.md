@@ -77,6 +77,22 @@ xcodebuild -project Kaeruyo.xcodeproj -scheme Kaeruyo -destination 'generic/plat
 
 ビルドしたアプリはXcodeの実行ボタンか`xcrun devicectl device install app`で実機に入れます。
 
+### 家族のiPhoneに入れる
+
+このアプリはストアで配布せず、開発用の署名で家族のiPhoneに直接入れます。通知も開発用の経路（APNsのsandbox）で届くので、サーバーの設定は変えません。
+
+1. 家族のiPhoneをMacにケーブルでつなぎ、「このコンピュータを信頼しますか」で「信頼」を押します。
+2. iPhoneで「設定 → プライバシーとセキュリティ → デベロッパモード」をオンにして、再起動します。
+3. 次のコマンドでビルドして入れます。`-allowProvisioningUpdates`が、初めての端末をApple Developerに登録します。
+
+```sh
+xcrun xctrace list devices   # iPhoneのUDIDを調べる
+xcodebuild -project ios/Kaeruyo.xcodeproj -scheme Kaeruyo -destination 'id=<UDID>' -allowProvisioningUpdates build
+xcrun devicectl device install app --device <UDID> <ビルドしたKaeruyo.appのパス>
+```
+
+開発用の署名には期限があります。期限が切れるとアプリが起動しなくなるので、同じ手順で入れ直します。入れ直しても端末の登録とグループは残ります。
+
 AndroidはUSBかワイヤレスデバッグで実機をadbにつないでから入れます。
 
 ```sh
@@ -155,7 +171,7 @@ gremlins unleash ./...
 
 `gremlins`は変異テストのツールです。コードを少しずつ書き換えた変異体を作り、テストがその変化を検出できるかを確かめます。
 
-DynamoDBとSNSを使う結合テストは、AWSのエミュレータ[floci](https://github.com/floci-io/floci)の上で動かします。テストは`KAERUYO_DDB_ENDPOINT`を設定したときだけ動く作りです。
+DynamoDBとSNSを使う結合テストは、AWSのエミュレータ[floci](https://github.com/floci-io/floci)の上で動かします。テストは`KAERUYO_DDB_ENDPOINT`を設定したときだけ動く作りで、CIでもflociを起動して毎回流します。
 
 ```sh
 docker compose up -d

@@ -274,6 +274,8 @@ func TestRegisterRejectsInvalidInput(t *testing.T) {
 		{"android", "t", "\x7f", "name must not contain control characters"},
 		{"android", "t", "\u202eよるか", "name must not contain control characters"},
 		{"android", "t", "a\u2066b", "name must not contain control characters"},
+		{"android", "t", "a\u2028b", "name must not contain control characters"},
+		{"android", "t", "a\u2029b", "name must not contain control characters"},
 	}
 	for _, c := range cases {
 		t.Run(c.want, func(t *testing.T) {

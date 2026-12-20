@@ -12,6 +12,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import work.okamyuji.kaeruyo.core.ApiCall
@@ -50,6 +52,8 @@ object Kaeruyo {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var prefs: SharedPreferences
     private var token: String? = null
+    // FCMのサービスと画面が同時に初回登録すると端末が2つ作られるので、後の方は前の結果の認証で更新に回す
+    private val registering = Mutex()
 
     fun load(context: Context) {
         prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -68,9 +72,9 @@ object Kaeruyo {
 
     /** トークンを受け取ったときと名前を確定したときに呼ぶ。初回は端末を作り、以後は更新する。
      *  一覧の更新と重なっても捨てないよう、連打よけの対象にしない */
-    suspend fun register(newToken: String? = null) {
+    suspend fun register(newToken: String? = null) = registering.withLock {
         newToken?.let { token = it }
-        val t = token ?: return
+        val t = token ?: return@withLock
         perform(guarded = false) {
             val reg = try {
                 call(KaeruyoApi.register(t, name), credentials)

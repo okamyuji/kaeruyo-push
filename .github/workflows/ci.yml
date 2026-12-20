@@ -11,5 +11,28 @@ jobs:
       working-directory: backend
       go-version: "1.27.x"
       test-command: "go test -count=1 -cover ./..."
+  # 人数の上限や招待の使い捨ては、DynamoDBの条件式でしか守れないので、エミュレータで毎回確かめる
+  integration:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      floci:
+        image: floci/floci:2.7.0
+        ports:
+          - 4577:4566
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27.x"
+          cache-dependency-path: backend/go.sum
+      - name: flociの起動を待つ
+        run: timeout 60 sh -c 'until curl -sf http://localhost:4577/ >/dev/null; do sleep 2; done'
+      - name: DynamoDBとSNSの結合テスト
+        working-directory: backend
+        env:
+          KAERUYO_DDB_ENDPOINT: http://localhost:4577
+        run: go test -count=1 ./internal/ddbstore/ ./internal/flow/
   security:
     uses: okamyuji/reusable-workflows/.github/workflows/security-scan.yml@v1
