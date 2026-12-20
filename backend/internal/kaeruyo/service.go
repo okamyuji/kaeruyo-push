@@ -362,6 +362,9 @@ func validateDevice(p Platform, token, name string) error {
 	if n := utf8.RuneCountInString(name); n < 1 || n > maxName {
 		return Invalid(fmt.Sprintf("name must be 1-%d characters", maxName))
 	}
+	if strings.TrimFunc(name, unicode.IsSpace) == "" {
+		return Invalid("name must not be blank")
+	}
 	// 名前は相手の通知とメンバー一覧にそのまま出るので、改行と表示の向きを変える文字で見た目を偽らせない
 	if strings.ContainsFunc(name, func(r rune) bool {
 		return unicode.IsControl(r) || unicode.In(r, unicode.Bidi_Control, unicode.Zl, unicode.Zp)
