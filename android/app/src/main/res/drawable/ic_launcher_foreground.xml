@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 家の形。108dpの枠のうち、端末が丸や角丸で切り抜いても残る中央66dpに収める -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,30 L82,54 L76,54 L76,80 L32,80 L32,54 L26,54 Z M48,80 L48,64 L60,64 L60,80 Z" />
+</vector>
