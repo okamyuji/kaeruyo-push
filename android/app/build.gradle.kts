@@ -22,6 +22,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_URL", "\"${config("kaeruyo.apiUrl")}\"")
         buildConfigField("String", "API_KEY", "\"${config("kaeruyo.apiKey")}\"")
     }
@@ -42,4 +43,10 @@ dependencies {
     implementation(libs.firebase.messaging)
     implementation(libs.zxing.core)
     implementation(libs.code.scanner)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.androidx.test.junit)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

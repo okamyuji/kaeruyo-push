@@ -90,7 +90,10 @@ object Kaeruyo {
         scope.launch { register(newToken) }
     }
 
-    fun refresh() = launch { reloadGroup(); null }
+    /** 画面に戻るたびに呼ぶ。利用者の操作と重なっても捨てないよう、連打よけの対象にしない */
+    fun refresh() {
+        scope.launch { perform(guarded = false) { reloadGroup(); null } }
+    }
 
     fun send() = launch {
         val r = call(KaeruyoApi.send)
@@ -122,8 +125,8 @@ object Kaeruyo {
         }
     }
 
-    fun join() {
-        val code = pending?.code ?: return
+    /** code は確認画面を出したときの値を渡す。画面を閉じると pending は先に消える */
+    fun join(code: String) {
         pending = null
         launch {
             call(KaeruyoApi.join(code))
@@ -148,10 +151,13 @@ object Kaeruyo {
         scope.launch { perform(guarded = true, op) }
     }
 
-    /** 操作を1つずつ流す。実行中の連打は無視し、失敗はサーバーの文言で status に出す */
+    /** 利用者の操作（guarded）は1つずつ流し、実行中の連打は無視する。登録と一覧の更新は何度流しても
+     *  結果が同じなので、連打よけの対象にせず busy にも触れない。失敗はサーバーの文言で status に出す */
     private suspend fun perform(guarded: Boolean, op: suspend () -> String?) {
-        if (guarded && busy) return
-        busy = true
+        if (guarded) {
+            if (busy) return
+            busy = true
+        }
         try {
             op()?.let { status = it }
         } catch (e: CancellationException) {
@@ -159,7 +165,7 @@ object Kaeruyo {
         } catch (e: Exception) {
             status = e.message ?: "通信に失敗しました"
         } finally {
-            busy = false
+            if (guarded) busy = false
         }
     }
 

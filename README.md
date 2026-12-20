@@ -169,6 +169,13 @@ swift test --package-path ios/KaeruyoCore
 (cd android && ./gradlew :core:test :core:pitest)
 ```
 
+QRを読んでから参加、送信、脱退までのE2Eテストは、デプロイ済みのAPIを相手に実機で動かします。テストが相手役の端末をAPIで登録して招待を作り、カメラの代わりにQRの中身をアプリへ渡します。相手役は固定の偽トークンで登録するので、何度流しても同じSNSエンドポイントを使い回します。iPhoneでは「設定 → プライバシーとセキュリティ → デベロッパ」の「UIオートメーションを有効にする」をオンにし、ロックを解除しておきます。
+
+```sh
+(cd android && ./gradlew :app:connectedDebugAndroidTest)
+xcodebuild test -project ios/Kaeruyo.xcodeproj -scheme Kaeruyo -destination 'id=<iPhoneのUDID>' -allowProvisioningUpdates
+```
+
 GitHub Actionsは[okamyuji/reusable-workflows](https://github.com/okamyuji/reusable-workflows)のGoとセキュリティの共通ワークフローを`.github/workflows/ci.yml`経由で実行します。
 
 ## 片付ける

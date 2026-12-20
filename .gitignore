@@ -21,6 +21,7 @@ android/.kotlin/
 docs/superpowers/
 .superpowers/
 ios/Kaeruyo/Info.plist
+ios/KaeruyoUITests/Info.plist
 ios/Kaeruyo/Kaeruyo.entitlements
 ios/KaeruyoCore_mutated/
 ios/KaeruyoCore_muter_logs/

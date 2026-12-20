@@ -61,6 +61,14 @@ struct ContentView: View {
             }
         }
         .refreshable { await model.refresh() }
+        #if DEBUG
+            // E2Eテスト（KaeruyoUITests）はカメラを使えないので、スキャナーが返す文字列を起動時の環境変数で渡す
+            .task(id: model.credentials?.id) {
+                if model.credentials != nil, let scanned = ProcessInfo.processInfo.environment["KAERUYO_E2E_SCAN"] {
+                    await model.scanned(scanned)
+                }
+            }
+        #endif
         .sheet(item: $model.invite) { InviteSheet(invite: $0) }
         .sheet(isPresented: $scanning) {
             QRScanner { text in
@@ -70,7 +78,9 @@ struct ContentView: View {
             .ignoresSafeArea()
         }
         .confirmationDialog(joinTitle, isPresented: pendingShown, titleVisibility: .visible) {
-            Button("参加する") { Task { await model.join() } }
+            if let code = model.pending?.code {
+                Button("参加する") { Task { await model.join(code: code) } }
+            }
             Button("やめる", role: .cancel) { model.pending = nil }
         } message: {
             Text(joinMessage)

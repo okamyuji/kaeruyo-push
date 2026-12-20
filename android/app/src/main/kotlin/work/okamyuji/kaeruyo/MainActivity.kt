@@ -152,7 +152,7 @@ private fun KaeruyoScreen(onPermission: (Boolean) -> Unit) {
             title = "${p.inviterName}さんのグループに参加しますか",
             text = "メンバー：" + p.members.joinToString("、") + if (p.closesGroup) "\n今のグループは解散します" else "",
             ok = "参加する",
-            onOk = Kaeruyo::join,
+            onOk = { Kaeruyo.join(p.code) },
             onDismiss = { Kaeruyo.pending = null },
         )
     }

@@ -36,3 +36,29 @@ targets:
       path: Kaeruyo/Kaeruyo.entitlements
       properties:
         aps-environment: development
+  KaeruyoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [KaeruyoUITests]
+    dependencies:
+      - target: Kaeruyo
+      - package: KaeruyoCore
+    settings:
+      base:
+        DEVELOPMENT_TEAM: ${DEVELOPMENT_TEAM}
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Kaeruyo
+    info:
+      path: KaeruyoUITests/Info.plist
+      properties:
+        KaeruyoAPIURL: $(API_URL)
+        KaeruyoAPIKey: $(API_KEY)
+schemes:
+  Kaeruyo:
+    build:
+      targets:
+        Kaeruyo: all
+    test:
+      targets: [KaeruyoUITests]

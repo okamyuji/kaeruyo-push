@@ -57,8 +57,9 @@ final class AppModel {
         }
     }
 
+    /// 画面に戻るたびに呼ぶ。利用者の操作と重なっても捨てないよう、連打よけの対象にしない
     func refresh() async {
-        await run { [self] in
+        await run(guarded: false) { [self] in
             try await reloadGroup()
             return nil
         }
@@ -91,8 +92,8 @@ final class AppModel {
         }
     }
 
-    func join() async {
-        guard let code = pending?.code else { return }
+    /// code は確認画面を出したときの値を渡す。画面を閉じると pending は先に消える
+    func join(code: String) async {
         pending = nil
         await run { [self] in
             _ = try await call(MemberNames.self, api.join(code: code, as: needCredentials()))
@@ -117,11 +118,14 @@ final class AppModel {
         }
     }
 
-    /// 操作を1つずつ流す。実行中の連打は無視し、失敗はサーバーの文言で status に出す
+    /// 利用者の操作（guarded）は1つずつ流し、実行中の連打は無視する。登録と一覧の更新は何度流しても
+    /// 結果が同じなので、連打よけの対象にせず busy にも触れない。失敗はサーバーの文言で status に出す
     private func run(guarded: Bool = true, _ op: @MainActor () async throws -> String?) async {
-        guard !(guarded && busy) else { return }
-        busy = true
-        defer { busy = false }
+        if guarded {
+            guard !busy else { return }
+            busy = true
+        }
+        defer { if guarded { busy = false } }
         do {
             if let message = try await op() { status = message }
         } catch {
