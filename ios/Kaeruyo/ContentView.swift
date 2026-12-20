@@ -12,10 +12,15 @@ struct ContentView: View {
     var body: some View {
         List {
             Section {
-                TextField("名前", text: $name)
-                    .font(.title2)
-                    .accessibilityLabel("通知に出す名前")
-                    .onSubmit { Task { await model.register(name: name) } }
+                // 改行キーだけでは確定の操作が見えないので、押せるボタンも置く
+                HStack {
+                    TextField("名前", text: $name)
+                        .font(.title2)
+                        .accessibilityLabel("通知に出す名前")
+                        .onSubmit { Task { await model.register(name: name) } }
+                    Button("変更") { Task { await model.register(name: name) } }
+                        .buttonStyle(.bordered)
+                }
                 Button {
                     Task { await model.send() }
                 } label: {

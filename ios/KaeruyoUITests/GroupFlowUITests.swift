@@ -40,6 +40,30 @@ final class GroupFlowUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts[partnerName].exists)
     }
 
+    @MainActor
+    func testRenamingShowsNewNameInMemberList() {
+        let app = XCUIApplication()
+        app.launch()
+        let field = app.textFields["通知に出す名前"]
+        XCTAssertTrue(field.waitForExistence(timeout: timeout))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label ENDSWITH '（自分）'")).firstMatch.waitForExistence(timeout: timeout))
+        let original = field.value as? String ?? ""
+
+        rename(field, to: "E2E改名", in: app)
+        XCTAssertTrue(app.staticTexts["E2E改名（自分）"].waitForExistence(timeout: timeout), "一覧の自分の名前が変わらない")
+
+        rename(field, to: original, in: app)
+        XCTAssertTrue(app.staticTexts["\(original)（自分）"].waitForExistence(timeout: timeout))
+    }
+
+    @MainActor
+    private func rename(_ field: XCUIElement, to name: String, in app: XCUIApplication) {
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: (field.value as? String ?? "").count))
+        field.typeText(name)
+        app.buttons["変更"].tap()
+    }
+
     private nonisolated static func call<T: Decodable>(_: T.Type, _ request: URLRequest) async throws -> T {
         let (data, response) = try await URLSession.shared.data(for: request)
         return try KaeruyoAPI.decode(T.self, data: data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)

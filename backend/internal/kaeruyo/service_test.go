@@ -269,6 +269,11 @@ func TestRegisterRejectsInvalidInput(t *testing.T) {
 		{"ios", "zz", "x", "ios token must be hex"},
 		{"android", "t", "", "name must be 1-20 characters"},
 		{"android", "t", strings.Repeat("あ", 21), "name must be 1-20 characters"},
+		{"android", "t", "a\nb", "name must not contain control characters"},
+		{"android", "t", "\x00", "name must not contain control characters"},
+		{"android", "t", "\x7f", "name must not contain control characters"},
+		{"android", "t", "\u202eよるか", "name must not contain control characters"},
+		{"android", "t", "a\u2066b", "name must not contain control characters"},
 	}
 	for _, c := range cases {
 		t.Run(c.want, func(t *testing.T) {
@@ -278,6 +283,16 @@ func TestRegisterRejectsInvalidInput(t *testing.T) {
 				t.Fatalf("got %q", got)
 			}
 		})
+	}
+}
+
+func TestRegisterAcceptsJoinersAndVariationSelectors(t *testing.T) {
+	f := newFixture()
+	// 家族の絵文字はZWJ（U+200D）で、絵文字の表示は異体字セレクタでつなぐので、通さないと名前に使えない
+	for _, name := range []string{"👨\u200d👩\u200d👧", "❤\ufe0f", "ゆうじ"} {
+		if _, err := f.svc.Register(t.Context(), nil, "android", "t-"+name, name); err != nil {
+			t.Fatalf("%q: %v", name, err)
+		}
 	}
 }
 
@@ -990,7 +1005,7 @@ func TestLaterStepFailuresAreReported(t *testing.T) {
 			return err
 		}},
 		{"group after join", func() error {
-			_, err := f.failingAfter("group", 1).Join(ctx, b, inv.Code)
+			_, err := f.failingAfter("group", 2).Join(ctx, b, inv.Code)
 			return err
 		}},
 		{"member leave", func() error { _, err := f.failing("leave").Leave(ctx, b); return err }},
@@ -1027,5 +1042,43 @@ func TestInviteFromSomeoneWhoLeftTheGroupIsGone(t *testing.T) {
 
 	if !errors.Is(errP, kaeruyo.ErrInviteGone) || !errors.Is(errJ, kaeruyo.ErrInviteGone) {
 		t.Fatalf("got %v, %v", errP, errJ)
+	}
+}
+
+func TestOwnerJoiningFullGroupKeepsOwnGroup(t *testing.T) {
+	f := newFixture()
+	a, b := f.pair(t)
+	x := f.register(t, "android", "tok-x", "満員")
+	for i := range kaeruyo.MaxMembers - 1 {
+		f.join(t, x, f.register(t, "android", fmt.Sprintf("tok-%d", i), fmt.Sprintf("m%d", i)))
+	}
+	inv, err := f.svc.CreateInvite(t.Context(), x)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, previewErr := f.svc.PreviewInvite(t.Context(), a, inv.Code)
+	_, joinErr := f.svc.Join(t.Context(), a, inv.Code)
+
+	if !errors.Is(previewErr, kaeruyo.ErrGroupFull) || !errors.Is(joinErr, kaeruyo.ErrGroupFull) {
+		t.Fatalf("preview %v, join %v", previewErr, joinErr)
+	}
+	if f.store.devices[a.ID].GroupID != f.store.devices[b.ID].GroupID {
+		t.Fatal("a failed join must not dissolve the owner's group")
+	}
+}
+
+func TestJoinAcceptsGroupWithOneSeatLeft(t *testing.T) {
+	f := newFixture()
+	x := f.register(t, "android", "tok-x", "残り1")
+	for i := range kaeruyo.MaxMembers - 2 {
+		f.join(t, x, f.register(t, "android", fmt.Sprintf("tok-%d", i), fmt.Sprintf("m%d", i)))
+	}
+	last := f.register(t, "android", "tok-last", "最後")
+
+	f.join(t, x, last)
+
+	if got := len(f.store.groups[f.store.devices[x.ID].GroupID].members); got != kaeruyo.MaxMembers {
+		t.Fatalf("members %d", got)
 	}
 }

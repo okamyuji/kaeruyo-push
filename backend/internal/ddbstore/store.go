@@ -19,7 +19,6 @@ import (
 )
 
 const (
-	maxMembers = 10
 	// batchAttempts BatchGetItemが処理しきれなかったキーを読み直す回数の上限
 	batchAttempts = 5
 )
@@ -144,7 +143,7 @@ func (st *Store) Join(ctx context.Context, d kaeruyo.Device, inv kaeruyo.Invite,
 		st.del(key("INV#", inv.Code), "attribute_exists(pk) AND expiresAt > :now", item{":now": num(now.Unix())}),
 		st.update(key("GRP#", inv.GroupID), "ADD memberIds :me",
 			"attribute_exists(pk) AND (attribute_not_exists(memberIds) OR size(memberIds) < :max)",
-			item{":me": ss(d.ID), ":max": num(maxMembers)}),
+			item{":me": ss(d.ID), ":max": num(kaeruyo.MaxMembers)}),
 		st.update(key("GRP#", d.GroupID), "DELETE memberIds :me", "", item{":me": ss(d.ID)}),
 		st.moveDevice(d, inv.GroupID),
 	)

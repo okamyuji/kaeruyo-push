@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -20,6 +21,8 @@ const (
 	maxToken    = 4096
 	maxName     = 20
 	inviteTTL   = 5 * time.Minute
+	// MaxMembers グループの人数の上限。参加のトランザクションの条件にも使う
+	MaxMembers = 10
 	// codeLength crypto/rand.Text が返すbase32の文字数
 	codeLength = 26
 )
@@ -217,6 +220,10 @@ func (s *Service) usableInvite(ctx context.Context, cred Credentials, code strin
 	if !slices.ContainsFunc(g.Members, func(m Device) bool { return m.ID == inv.InviterID }) {
 		return Device{}, Invite{}, Group{}, ErrInviteGone
 	}
+	// 参加はこの後で自分のグループを解散するので、満員で断られるならその前に断る
+	if len(g.Members) >= MaxMembers {
+		return Device{}, Invite{}, Group{}, ErrGroupFull
+	}
 	return d, inv, g, nil
 }
 
@@ -354,6 +361,10 @@ func validateDevice(p Platform, token, name string) error {
 	}
 	if n := utf8.RuneCountInString(name); n < 1 || n > maxName {
 		return Invalid(fmt.Sprintf("name must be 1-%d characters", maxName))
+	}
+	// 名前は相手の通知とメンバー一覧にそのまま出るので、改行と表示の向きを変える文字で見た目を偽らせない
+	if strings.ContainsFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) }) {
+		return Invalid("name must not contain control characters")
 	}
 	return nil
 }
