@@ -23,7 +23,7 @@ description: kaeruyo-pushの登録、招待、参加、送信の流れをfloci�
 
    `android/local.properties`はgitに入らないので、新しいworktreeにはない。上の仮の値はロジックのテストにだけ使い、このworktreeでビルドしたアプリを端末に入れない。
 
-   画面や通知のコードを変えたら、アプリ本体もビルドする。鍵の設定ファイルが要るので、READMEの「鍵と設定ファイルを用意する」を済ませたフォルダで行う。
+   iOSかAndroidのコードを変えたら、変えた側のアプリ本体もビルドする。鍵の設定ファイルが要るので、READMEの「鍵と設定ファイルを用意する」を済ませたフォルダで行う。
 
    - Android `(cd android && ./gradlew :app:assembleDebug)`
    - iOS `xcodebuild -project ios/Kaeruyo.xcodeproj -scheme Kaeruyo -destination 'generic/platform=iOS Simulator' build`
